@@ -12,6 +12,9 @@ import { RedisIoAdapter } from './realtime/redis-io.adapter.js';
 
 /** Builds the hardened HTTP app. Shared by main.ts and the integration tests. */
 export async function createApp(env: ServerEnv, logger: Logger): Promise<INestApplication> {
+  // Nest declares its options as a class, but its docs pass a plain object, and Nest only reads
+  // the fields. typescript-eslint 8.74 flags any object literal used for a class type.
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment
   const app = await NestFactory.create<NestExpressApplication>(AppModule.forRoot(env), {
     logger: new PinoNestLogger(logger),
     bufferLogs: true,
