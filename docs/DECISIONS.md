@@ -87,7 +87,7 @@ Chosen for later milestones (installed when first used): socket.io 4.8.4, @socke
 
 | Package | Licence | Why we need it |
 |---|---|---|
-| turbo | MIT | Task runner with caching across packages |
+| turbo | MIT | Task runner with caching across packages. Held at 2.11.13 (2026-12-09): Windows on a developer machine refuses to run the 2.11.14 `turbo.exe` ("Permission denied"), which breaks every turbo script and the pre-commit hook there. CI runs on Linux and would not notice. Try the next release on Windows before taking it. |
 | typescript, @types/node | Apache-2.0 / MIT | Language and Node types |
 | eslint, @eslint/js, typescript-eslint, eslint-plugin-security, eslint-plugin-react-hooks, eslint-config-prettier, globals | MIT / Apache-2.0 | Linting incl. security and hooks rules |
 | prettier | MIT | Formatting |
