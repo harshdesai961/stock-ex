@@ -47,11 +47,14 @@ TypeScript, Husky, lint-staged, tsx, drizzle-kit) are not shipped to users.
 | IBM Plex Mono (font) | SIL Open Font License 1.1 | https://fonts.google.com/specimen/IBM+Plex+Mono | web: lobby prices, codes and ticker (self-hosted by `next/font`) |
 | "Notionists" avatar art by Zoish, via DiceBear (`@dicebear/notionists`) | CC0-1.0 | https://www.dicebear.com/styles/notionists/ | web: player avatars in the lobby, drawn in the browser from the player's name |
 | Noto Emoji, 12 SVGs in `apps/web/public/emotes/` | Apache-2.0 | https://github.com/googlefonts/noto-emoji | web: chat emotes (unmodified; see `apps/web/public/emotes/NOTICE.txt`) |
+| game-icons.net silhouettes: medicines, bank, race-car, flame, factory, processor, top-hat, briefcase (path data copied from `@iconify-json/game-icons` 1.2.4 into `apps/web/src/lib/table-icons.ts`, recoloured) | CC BY 3.0 (credit shown in the site footer) | https://game-icons.net · https://github.com/game-icons/icons | web: company logos and the Chairman / Director tokens on the game table |
 | Brand logos via Simple Icons (`simple-icons`) | CC0-1.0 (the icon files); the logos themselves are trademarks of their owners | https://simpleicons.org | web: Google, Discord, Facebook, X and Apple sign-in buttons only |
 
 All artwork (the board-track hero, the game token, the logo mark) is original SVG drawn for this project, and the interface uses icons instead of emoji. Sounds will be CC0 only (spec section 10); list each with its source URL.
 
 ## Attribution requirements
 
+- **game-icons.net** (CC BY 3.0): keep the credit in the site footer on every page that shows the
+  game table's icons. Changed shapes count as adaptations; say so here if any are edited.
 - **TradingView Lightweight Charts** (from M3/M5): Apache-2.0 with a required attribution
   link to TradingView on pages that show the charts.

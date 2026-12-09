@@ -93,8 +93,8 @@ export function SiteFooter() {
           <p className="label uppercase">Credits</p>
           <p className="mt-2">
             Fonts: Fredoka and Nunito (SIL Open Font License). Icons: Lucide (ISC) and Simple Icons
-            (CC0). Brand logos are trademarks of their owners and are used only to identify sign-in
-            options.
+            (CC0). Company and token icons: game-icons.net contributors (CC BY 3.0). Brand logos are
+            trademarks of their owners and are used only to identify sign-in options.
           </p>
         </div>
       </div>
