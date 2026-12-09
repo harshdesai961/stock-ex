@@ -104,6 +104,7 @@ Chosen for later milestones (installed when first used): socket.io 4.8.4, @socke
 | pino-pretty (dev) | MIT | Readable logs in local development only |
 | next, react, react-dom, tailwindcss, @tailwindcss/postcss, postcss | MIT | Web app (spec) |
 | vitest | MIT | Unit/integration tests (spec) |
+| fast-check | MIT | Property tests for the engine (`packages/engine`, dev only): random seeds and random legal play, shrinking a failing game to the smallest one that still fails. Approved with the engine plan, 2026-12-09. |
 | @playwright/test, @axe-core/playwright | Apache-2.0 / MPL-2.0 | E2E and accessibility tests (spec) |
 | tsx | MIT | Run TypeScript scripts (DB scripts, simulator) without a build step |
 
