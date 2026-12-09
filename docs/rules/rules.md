@@ -160,7 +160,7 @@ step 4 of section 6.
 | `currencyMode` | `flat` | `flat`: ±10% when net ≠ 0. `scaled`: ±10% × \|net\|. |
 | `debentureRedeemPrice` | `opening` | `opening` price, or `lastNonZero`: the last price above 0 before it became insolvent. |
 | `directorMayWithdrawAnyOwnCard` | `true` | `false`: the Director may only withdraw their own most negative card of that company. |
-| `maxWindfallsPerHand` | `null` | A number caps how many windfalls one hand can be dealt; `null` means no limit, as in the rule book. |
+| `maxWindfallsPerHand` | `null` | A number caps how many windfalls one hand can be dealt (R10); `null` means no limit, as in the rule book. |
 
 The UI offers quick lot sizes (1K, 5K, 10K, Max) and a slider; the engine accepts any multiple
 of 1,000.
@@ -180,3 +180,4 @@ Where the spec or rule book left a gap, this is what we decided.
 | R7 | Rights Issue entitlements for everyone use holdings at the moment the card is played, not after earlier offers in the same round. | Engine default |
 | R8 | Movement and freezes apply to insolvent companies too: a frozen insolvent company stays at 0. | Engine default |
 | R9 | The rule book's "Total 43" price cards is a misprint: 46 distinct values × 2 = 92, which makes 108 cards with the currency and windfall cards. | From the spec |
+| R10 | With `maxWindfallsPerHand` set, cards are still dealt one at a time clockwise; a windfall that would take a hand over the cap is set aside (out for the period) and that player takes the next card instead. | Engine default |
