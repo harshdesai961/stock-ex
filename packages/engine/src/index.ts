@@ -1,7 +1,7 @@
 // Public API of the game engine. Pure TypeScript: no I/O, no framework imports,
 // no clock and no unseeded randomness (enforced by the engine ESLint rules).
-// The rules, state machine, projection and bots are implemented in Milestone 1.
-export const ENGINE_VERSION = '0.0.0';
+// Built in steps; see docs/ENGINE_PLAN.md section 10.
+export const ENGINE_VERSION = '0.1.0';
 
 export {
   COMPANIES,
@@ -11,3 +11,37 @@ export {
   type CompanyConfig,
   type CompanyId,
 } from './config/companies.js';
+export {
+  DEFAULT_HOUSE_RULES,
+  DEFAULT_SETTINGS,
+  MAX_WINDFALLS_LIMIT,
+  PERIODS_MAX,
+  PERIODS_MIN,
+  STARTING_CASH_MAX,
+  STARTING_CASH_MIN,
+  type GameSettings,
+  type HouseRules,
+} from './config/settings.js';
+export { createGame, PLAYERS_MAX, PLAYERS_MIN } from './core/create.js';
+export {
+  DECK,
+  HAND_SIZE,
+  WINDFALL_KINDS,
+  cardById,
+  type Card,
+  type CardId,
+  type WindfallKind,
+} from './core/deck.js';
+export { SEED_PATTERN } from './core/rng.js';
+export type {
+  CompanyState,
+  EngineError,
+  EngineErrorCode,
+  EngineEvent,
+  EngineResult,
+  GameState,
+  Phase,
+  PlayerId,
+  PlayerSetup,
+  PlayerState,
+} from './core/types.js';
