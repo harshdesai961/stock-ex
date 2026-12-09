@@ -13,6 +13,7 @@ Required by the DPDP Act 2023 / DPDP Rules 2025 and good GDPR practice. **Update
 | Random guest id (`g_` + 128 random bits) | Reconnect to your seat after a refresh | Browser cookie `stock-ex.guest` (`__Host-stock-ex.guest` in production), httpOnly, strictly necessary; inside the socket token | 24 hours, renewed when you play |
 | Socket token (signed; carries the guest id or account id and the display name) | Prove who you are to the game server | Browser memory only, never stored | 5 minutes |
 | Last nickname used | Fill it in when you open a room or invite link in the same tab | Browser `sessionStorage` (`stock-ex.nickname`), this tab only; never a token | Until the tab closes |
+| Lobby theme and sound on/off (not personal data) | Remember how you like the table | Browser `localStorage` (`stock-ex.lobby-theme`, `stock-ex.sound`); never sent to us | Until you clear site data |
 
 Guests provide no email, phone, birth date, location or contacts.
 

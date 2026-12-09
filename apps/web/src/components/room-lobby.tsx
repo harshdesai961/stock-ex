@@ -1,7 +1,9 @@
 'use client';
 
+import { COMPANIES } from '@stock-ex/engine';
 import {
   CHAT_HISTORY,
+  formatRupees,
   MAX_SPECTATORS,
   NICKNAME_MAX,
   nicknameSchema,
@@ -12,25 +14,32 @@ import {
   type RoomRole,
   type RoomView,
 } from '@stock-ex/shared';
-import { Armchair, Copy, Crown, Eye, Link2, LogOut, UserRound, WifiOff, X } from 'lucide-react';
+import { Armchair, Copy, Eye, Link2, LogOut, Volume2, VolumeX } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useSyncExternalStore, type SyntheticEvent } from 'react';
 import { connectGameSocket, gameSocket, rememberNickname, savedNickname } from '@/lib/game-socket';
+import { roomNews, type NewsItem } from '@/lib/lobby-news';
+import {
+  DEFAULT_LOBBY_THEME,
+  LOBBY_THEMES,
+  lobbyTheme,
+  saveLobbyThemeId,
+  savedLobbyThemeId,
+  subscribeToLobbyTheme,
+  themeStyle,
+  type LobbyThemeId,
+} from '@/lib/lobby-themes';
+import { isMuted, playSound, setMuted, subscribeToMute } from '@/lib/sounds';
+import { PressGallery } from './lobby/press-gallery';
+import { TraderDesk } from './lobby/trader-desk';
 import { RoomChat } from './room-chat';
 
 type Phase = 'joining' | 'name' | 'full' | 'in' | 'gone';
 
-const SEAT_TILES = [
-  'bg-bull-500 text-ink-950',
-  'bg-tile-blue text-ink-100',
-  'bg-tile-yellow text-ink-950',
-  'bg-bear-500 text-ink-100',
-  'bg-accent-400 text-ink-950',
-  'bg-sand-300 text-ink-950',
-] as const;
-
 const noSubscription = () => () => undefined;
+/** How many breaking-news lines the ticker keeps. */
+const NEWS_KEPT = 4;
 
 /** Connects if needed and asks to join; never throws, so callers only handle an Ack. */
 async function requestJoin(code: string, as: RoomRole): Promise<Ack<RoomJoined>> {
@@ -59,8 +68,19 @@ export function RoomLobby({ code, signedInAs }: { code: string; signedInAs?: str
   const [nickname, setNickname] = useState('');
   const [offline, setOffline] = useState(false);
   const [chat, setChat] = useState<ChatMessage[]>([]);
+  const [news, setNews] = useState<NewsItem[]>([]);
   const joined = useRef(false);
   const started = useRef(false);
+  const lastRoom = useRef<RoomView | null>(null);
+  const yourId = useRef<string | null>(null);
+  // Per-browser choices, read on the client only (the server render uses the defaults).
+  const themeId = useSyncExternalStore(
+    subscribeToLobbyTheme,
+    savedLobbyThemeId,
+    () => DEFAULT_LOBBY_THEME,
+  );
+  const soundOff = useSyncExternalStore(subscribeToMute, isMuted, () => false);
+  const theme = lobbyTheme(themeId);
 
   // A guest arriving by invite link, with no nickname yet in this tab, is asked for one first.
   const needsName = phase === 'name' || (phase === 'joining' && storedName === '' && !signedInAs);
@@ -68,6 +88,8 @@ export function RoomLobby({ code, signedInAs }: { code: string; signedInAs?: str
   function apply(as: RoomRole, reply: Ack<RoomJoined>) {
     if (reply.ok) {
       joined.current = true;
+      lastRoom.current = reply.data.room;
+      yourId.current = reply.data.you.memberId;
       setRoom(reply.data.room);
       setYou(reply.data.you);
       setChat(reply.data.chat);
@@ -105,10 +127,19 @@ export function RoomLobby({ code, signedInAs }: { code: string; signedInAs?: str
   useEffect(() => {
     const socket = gameSocket();
     const onState = (next: RoomView) => {
+      // Turn the change into ticker lines, and a sound for arrivals and departures.
+      const fresh = roomNews(lastRoom.current, next);
+      lastRoom.current = next;
       setRoom(next);
+      if (fresh.length > 0) {
+        setNews((current) => [...fresh.reverse(), ...current].slice(0, NEWS_KEPT));
+        if (fresh.some((n) => n.kind === 'arrive')) playSound('arrive');
+        else if (fresh.some((n) => n.kind === 'leave')) playSound('leave');
+      }
     };
     // Your own messages arrive here too, so the reply to chat:send isn't added separately.
     const onChat = (message: ChatMessage) => {
+      if (message.memberId !== yourId.current) playSound('chat');
       setChat((current) =>
         current.some((m) => m.id === message.id)
           ? current
@@ -116,6 +147,7 @@ export function RoomLobby({ code, signedInAs }: { code: string; signedInAs?: str
       );
     };
     const onRemoved = ({ reason }: { reason: 'kicked' | 'closed' }) => {
+      playSound('alert');
       joined.current = false;
       setPhase('gone');
       setStatus(
@@ -146,8 +178,10 @@ export function RoomLobby({ code, signedInAs }: { code: string; signedInAs?: str
 
   const send = async (event: 'room:takeSeat' | 'room:spectate') => {
     const reply = (await gameSocket().timeout(8000).emitWithAck(event, {})) as Ack<RoomJoined>;
-    if (reply.ok) setYou(reply.data.you);
-    else setStatus(reply.error.message);
+    if (reply.ok) {
+      yourId.current = reply.data.you.memberId;
+      setYou(reply.data.you);
+    } else setStatus(reply.error.message);
   };
 
   const kick = async (member: RoomMemberView) => {
@@ -248,199 +282,223 @@ export function RoomLobby({ code, signedInAs }: { code: string; signedInAs?: str
   const host = [...room.seats, ...room.spectators].find((m) => m?.isHost);
   const youAreHost = host?.memberId === you.memberId;
   const seated = room.seats.filter(Boolean).length;
+  const kickFor = (member: RoomMemberView) =>
+    youAreHost && member.memberId !== you.memberId ? () => void kick(member) : undefined;
 
-  const memberRow = (member: RoomMemberView, tile: string) => (
-    <>
-      <span
-        aria-hidden="true"
-        className={`font-display flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border-2 border-ink-100 ${tile}`}
-      >
-        {member.name.charAt(0).toUpperCase()}
-      </span>
-      <span className="min-w-0 flex-1 truncate">
-        {member.name}
-        {member.memberId === you.memberId ? <span className="text-ink-300"> (you)</span> : null}
-      </span>
-      {member.isHost ? (
-        <span className="inline-flex items-center gap-1 text-xs text-tile-yellow">
-          <Crown className="h-4 w-4" aria-hidden="true" />
-          Host
-        </span>
-      ) : null}
-      {member.connected ? null : (
-        <span className="inline-flex items-center gap-1 text-xs text-ink-300">
-          <WifiOff className="h-4 w-4" aria-hidden="true" />
-          Offline
-        </span>
-      )}
-      {youAreHost && member.memberId !== you.memberId ? (
-        <button
-          type="button"
-          onClick={() => void kick(member)}
-          aria-label={`Remove ${member.name} from the room`}
-          title="Remove from room"
-          className="btn-game btn-ghost p-1"
-        >
-          <X className="h-4 w-4" aria-hidden="true" />
-        </button>
-      ) : null}
-    </>
-  );
+  const headline =
+    seated <= 1
+      ? 'Desks open, traders wanted'
+      : seated === room.settings.maxSeats
+        ? 'Full house on the trading floor'
+        : `${seated} traders take their seats`;
+  const deck = youAreHost
+    ? 'You’re the host. Share the code, then open the market when everyone is in.'
+    : `Waiting for ${host?.name ?? 'the host'} to open the market.`;
 
   return (
-    <div>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="label text-sm uppercase">
-            {room.settings.visibility === 'private' ? 'Private room' : 'Public room'}
-          </p>
-          <h1 className="mt-1 font-mono text-4xl tracking-widest sm:text-5xl">{room.code}</h1>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              copy(room.code, 'Room code copied.');
-            }}
-            className="btn-game btn-ghost px-3 py-2"
-          >
-            <Copy className="mr-2 inline h-4 w-4" aria-hidden="true" />
-            Copy code
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              copy(`${window.location.origin}/room/${room.code}`, 'Invite link copied.');
-            }}
-            className="btn-game btn-primary px-3 py-2"
-          >
-            <Link2 className="mr-2 inline h-4 w-4" aria-hidden="true" />
-            Copy invite link
-          </button>
-        </div>
-      </div>
+    <div
+      className="lobby"
+      data-theme-id={theme.id}
+      data-desk={theme.desk}
+      style={themeStyle(theme)}
+    >
+      <header className="lt-mast">
+        <p className="lt-mast-name">{theme.masthead}</p>
+        <p className="lt-dateline">
+          <span>{room.settings.visibility === 'private' ? 'Private room' : 'Public room'}</span>
+          <span>
+            {seated} of {room.settings.maxSeats} seats
+          </span>
+          <span>Play money only</span>
+        </p>
+      </header>
 
-      {offline ? (
-        <p className="panel panel-accent mt-4 p-3 text-sm">
-          Connection lost. Reconnecting… your seat is kept for you.
+      {theme.extras.ticker ? (
+        <p className="lt-ticker">
+          <span className="lt-ticker-flag">Breaking</span>
+          <span className="lt-ticker-items">
+            {news.length > 0
+              ? news.map((item) => item.text).join(' · ')
+              : `Room ${room.code} open for trading · Opening prices below`}
+          </span>
         </p>
       ) : null}
 
-      <div className="mt-6 grid gap-6 md:grid-cols-[2fr_1fr]">
-        <section aria-labelledby="traders-heading" className="panel p-5">
-          <h2 id="traders-heading" className="flex items-baseline justify-between text-xl">
-            Traders
-            <span className="text-sm text-ink-300">
-              {seated} / {room.settings.maxSeats}
-            </span>
-          </h2>
-          <ol className="mt-3 space-y-2">
-            {room.seats.map((member, seat) => (
-              <li
-                // Seats are fixed positions, so their index is a stable key.
-                key={seat}
-                className="flex items-center gap-3 rounded-xl border-2 border-ink-100/20 bg-ink-950/60 px-3 py-2"
-              >
-                {member ? (
-                  memberRow(member, SEAT_TILES.at(seat) ?? SEAT_TILES[0])
-                ) : (
-                  <span className="flex items-center gap-3 text-ink-300">
-                    <Armchair className="h-9 w-9 p-1.5" aria-hidden="true" />
-                    Open seat
-                  </span>
-                )}
-              </li>
-            ))}
-          </ol>
-          <div className="mt-4 flex flex-wrap gap-2">
-            {you.role === 'spectator' ? (
-              <button
-                type="button"
-                onClick={() => void send('room:takeSeat')}
-                className="btn-game btn-primary px-4 py-2"
-              >
-                <Armchair className="mr-2 inline h-4 w-4" aria-hidden="true" />
-                Take a seat
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => void send('room:spectate')}
-                className="btn-game btn-ghost px-4 py-2"
-              >
-                <Eye className="mr-2 inline h-4 w-4" aria-hidden="true" />
-                Watch instead
-              </button>
-            )}
+      <div className="lt-page">
+        <div className="lt-toolbar">
+          <div>
+            <p className="lt-kicker">Room code</p>
+            <h1 className="lt-code">{room.code}</h1>
+          </div>
+          <div className="lt-actions">
             <button
               type="button"
-              onClick={() => void leave()}
-              className="btn-game btn-ghost px-4 py-2"
+              onClick={() => {
+                copy(room.code, 'Room code copied.');
+              }}
+              className="lt-btn"
             >
-              <LogOut className="mr-2 inline h-4 w-4" aria-hidden="true" />
-              Leave room
+              <Copy className="h-4 w-4" aria-hidden="true" />
+              Copy code
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                copy(`${window.location.origin}/room/${room.code}`, 'Invite link copied.');
+              }}
+              className="lt-btn lt-btn-primary"
+            >
+              <Link2 className="h-4 w-4" aria-hidden="true" />
+              Copy invite link
+            </button>
+            <label className="sr-only" htmlFor="lobby-theme">
+              Table theme
+            </label>
+            <select
+              id="lobby-theme"
+              className="lt-select"
+              value={theme.id}
+              onChange={(event) => {
+                saveLobbyThemeId(event.target.value as LobbyThemeId);
+              }}
+            >
+              {LOBBY_THEMES.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => {
+                setMuted(!soundOff);
+                if (soundOff) playSound('arrive');
+              }}
+              aria-pressed={!soundOff}
+              aria-label={soundOff ? 'Turn sound on' : 'Turn sound off'}
+              title={soundOff ? 'Sound is off' : 'Sound is on'}
+              className="lt-btn"
+            >
+              {soundOff ? (
+                <VolumeX className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Volume2 className="h-4 w-4" aria-hidden="true" />
+              )}
             </button>
           </div>
-        </section>
-
-        <div className="space-y-6">
-          <section aria-labelledby="settings-heading" className="panel p-5">
-            <h2 id="settings-heading" className="text-xl">
-              Table settings
-            </h2>
-            <dl className="mt-3 grid grid-cols-[1fr_auto] gap-y-1 text-sm">
-              <dt className="text-ink-300">Seats</dt>
-              <dd>{room.settings.maxSeats}</dd>
-              <dt className="text-ink-300">Who can join</dt>
-              <dd>{room.settings.visibility === 'private' ? 'Anyone with the code' : 'Anyone'}</dd>
-              <dt className="text-ink-300">Players</dt>
-              <dd>{room.settings.accountsOnly ? 'Logged-in only' : 'Guests welcome'}</dd>
-            </dl>
-          </section>
-
-          <section aria-labelledby="spectators-heading" className="panel p-5">
-            <h2 id="spectators-heading" className="flex items-baseline justify-between text-xl">
-              Watching
-              <span className="text-sm text-ink-300">
-                {room.spectators.length} / {MAX_SPECTATORS}
-              </span>
-            </h2>
-            {room.spectators.length === 0 ? (
-              <p className="mt-3 text-sm text-ink-300">Nobody is watching yet.</p>
-            ) : (
-              <ul className="mt-3 space-y-2">
-                {room.spectators.map((member) => (
-                  <li key={member.memberId} className="flex items-center gap-3 text-sm">
-                    {memberRow(member, 'bg-ink-700 text-ink-100')}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <RoomChat messages={chat} you={you.memberId} />
         </div>
-      </div>
 
-      <section className="panel panel-accent mt-6 flex flex-wrap items-center justify-between gap-4 p-5">
-        <p className="flex items-center gap-2">
-          <UserRound className="h-5 w-5 text-accent-400" aria-hidden="true" />
-          {youAreHost
-            ? 'You’re the host. Share the code, then open the market when everyone is in.'
-            : `Waiting for ${host?.name ?? 'the host'} to open the market…`}
-        </p>
-        {youAreHost ? (
-          <button
-            type="button"
-            aria-disabled="true"
-            title="Games start once the game engine is ready"
-            className="btn-game btn-primary px-5 py-2 opacity-60"
-          >
-            Open the Market
-          </button>
+        {offline ? (
+          <p className="lt-bar" role="status">
+            Connection lost. Reconnecting… your seat is kept for you.
+          </p>
         ) : null}
-      </section>
-      {statusLine}
+
+        {theme.extras.headline ? (
+          <div>
+            <h2 className="lt-headline">{headline}</h2>
+            <p className="lt-deck">{deck}</p>
+          </div>
+        ) : null}
+
+        <div className="lt-quotes" aria-label="Opening prices">
+          {COMPANIES.map((company) => (
+            <div key={company.id} className="lt-quote" title={company.name}>
+              <span className="lt-quote-ticker">{company.ticker}</span>
+              <span className="lt-quote-price">{formatRupees(company.openingPrice)}</span>
+            </div>
+          ))}
+        </div>
+
+        <div className="lt-columns">
+          <section aria-labelledby="traders-heading">
+            <h2 id="traders-heading" className="lt-section-title">
+              On the trading floor
+              <small>
+                {seated} of {room.settings.maxSeats}
+              </small>
+            </h2>
+            <ol className="lt-desks">
+              {room.seats.map((member, seat) => (
+                <TraderDesk
+                  // Seats are fixed positions, so their index is a stable key.
+                  key={seat}
+                  member={member}
+                  seat={seat}
+                  isYou={member?.memberId === you.memberId}
+                  stampHost={theme.extras.stamp}
+                  onKick={member ? kickFor(member) : undefined}
+                />
+              ))}
+            </ol>
+            <div className="lt-actions mt-5">
+              {you.role === 'spectator' ? (
+                <button
+                  type="button"
+                  onClick={() => void send('room:takeSeat')}
+                  className="lt-btn lt-btn-primary"
+                >
+                  <Armchair className="h-4 w-4" aria-hidden="true" />
+                  Take a seat
+                </button>
+              ) : (
+                <button type="button" onClick={() => void send('room:spectate')} className="lt-btn">
+                  <Eye className="h-4 w-4" aria-hidden="true" />
+                  Watch instead
+                </button>
+              )}
+              <button type="button" onClick={() => void leave()} className="lt-btn">
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                Leave room
+              </button>
+            </div>
+
+            <PressGallery
+              spectators={room.spectators}
+              capacity={MAX_SPECTATORS}
+              youId={you.memberId}
+              kickFor={kickFor}
+            />
+          </section>
+
+          <aside>
+            <section aria-labelledby="settings-heading" className="lt-panel">
+              <h2 id="settings-heading" className="lt-section-title">
+                Table settings
+              </h2>
+              <dl className="lt-facts">
+                <dt>Seats</dt>
+                <dd>{room.settings.maxSeats}</dd>
+                <dt>Who can join</dt>
+                <dd>
+                  {room.settings.visibility === 'private' ? 'Anyone with the code' : 'Anyone'}
+                </dd>
+                <dt>Players</dt>
+                <dd>{room.settings.accountsOnly ? 'Logged-in only' : 'Guests welcome'}</dd>
+              </dl>
+            </section>
+
+            <RoomChat messages={chat} you={you.memberId} />
+          </aside>
+        </div>
+
+        <div className="lt-bar">
+          <p>{deck}</p>
+          {youAreHost ? (
+            <button
+              type="button"
+              aria-disabled="true"
+              title="Games start once the game engine is ready"
+              className="lt-btn lt-btn-primary"
+            >
+              Open the Market
+            </button>
+          ) : null}
+        </div>
+        <p role="status" className="lt-status">
+          {status}
+        </p>
+      </div>
     </div>
   );
 }

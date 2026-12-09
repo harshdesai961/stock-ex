@@ -18,6 +18,8 @@
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "1.7.23",
+    "@dicebear/core": "9.4.3",
+    "@dicebear/notionists": "9.4.3",
     "@marsidev/react-turnstile": "1.6.3",
     "@stock-ex/db": "workspace:*",
     "@stock-ex/engine": "workspace:*",
