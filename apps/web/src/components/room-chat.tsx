@@ -3,13 +3,38 @@
 import { CHAT_MAX_LENGTH, type Ack, type ChatMessage } from '@stock-ex/shared';
 import { Flag, Send, VolumeX } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type SyntheticEvent } from 'react';
+import { chatParts, emoteSrc, emoteToken, EMOTES } from '@/lib/emotes';
 import { gameSocket } from '@/lib/game-socket';
 
 const TIME = new Intl.DateTimeFormat('en-IN', { hour: '2-digit', minute: '2-digit' });
 
+/** A message as text plus Noto emote images. Text is always plain text; never HTML. */
+function MessageText({ text }: { text: string }) {
+  return (
+    <>
+      {chatParts(text).map((part, i) =>
+        part.kind === 'text' ? (
+          <span key={i}>{part.text}</span>
+        ) : (
+          <img
+            key={i}
+            src={emoteSrc(part.name)}
+            alt={part.label}
+            title={part.label}
+            className="lt-chat-emote"
+            width={20}
+            height={20}
+          />
+        ),
+      )}
+    </>
+  );
+}
+
 /**
- * Table chat (spec 6, 10.4). Messages are plain text: React escapes them, nothing is ever
- * rendered as HTML. Mute is just for you, on this page; Report sends the message to moderators.
+ * Table chat (spec 6, 10.4), drawn in the lobby's theme. Emotes are tokens like ":rocket:" that
+ * every player sees as the same Noto image. Mute is just for you, on this page; Report sends the
+ * message to moderators.
  */
 export function RoomChat({ messages, you }: { messages: ChatMessage[]; you: string }) {
   const ids = useId();
@@ -18,13 +43,14 @@ export function RoomChat({ messages, you }: { messages: ChatMessage[]; you: stri
   const [busy, setBusy] = useState(false);
   const [muted, setMuted] = useState<readonly { memberId: string; name: string }[]>([]);
   const [reported, setReported] = useState<readonly string[]>([]);
-  const list = useRef<HTMLDivElement>(null);
+  const log = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
 
   const visible = messages.filter((m) => !muted.some((x) => x.memberId === m.memberId));
 
   // Keep the newest message in view, unless you've scrolled up to read older ones.
   useEffect(() => {
-    const element = list.current;
+    const element = log.current;
     if (!element) return;
     const nearBottom = element.scrollHeight - element.scrollTop - element.clientHeight < 120;
     if (nearBottom) element.scrollTop = element.scrollHeight;
@@ -51,6 +77,15 @@ export function RoomChat({ messages, you }: { messages: ChatMessage[]; you: stri
     }
   };
 
+  const addEmote = (name: (typeof EMOTES)[number]['name']) => {
+    const token = emoteToken(name);
+    setDraft((current) => {
+      const spaced = current && !current.endsWith(' ') ? `${current} ${token}` : current + token;
+      return spaced.length <= CHAT_MAX_LENGTH ? spaced : current;
+    });
+    input.current?.focus();
+  };
+
   const report = async (message: ChatMessage) => {
     const reply = (await gameSocket()
       .timeout(8000)
@@ -65,31 +100,26 @@ export function RoomChat({ messages, you }: { messages: ChatMessage[]; you: stri
   };
 
   return (
-    <section aria-labelledby={`${ids}-heading`} className="panel flex flex-col p-5">
-      <h2 id={`${ids}-heading`} className="text-xl">
-        Table chat
+    <section aria-labelledby={`${ids}-heading`} className="lt-panel">
+      <h2 id={`${ids}-heading`} className="lt-section-title">
+        Table talk
       </h2>
       {/* The log role (announces new messages politely) sits on a wrapper, so the list
           inside keeps its list semantics. tabIndex lets keyboard users scroll it. */}
-      <div
-        ref={list}
-        role="log"
-        aria-label="Chat messages"
-        tabIndex={0}
-        className="mt-3 h-64 overflow-y-auto rounded-lg border border-ink-700 bg-ink-950/60 p-3 text-sm"
-      >
+      <div ref={log} role="log" aria-label="Chat messages" tabIndex={0} className="lt-chat-log">
         <ol className="space-y-2">
           {visible.length === 0 ? (
-            <li className="text-ink-300">No messages yet. Say hello to the table.</li>
+            <li className="lt-muted">No messages yet. Say hello to the table.</li>
           ) : (
             visible.map((message) => {
               const mine = message.memberId === you;
+              const wasReported = reported.includes(message.id);
               return (
-                <li key={message.id} className="group">
+                <li key={message.id}>
                   <div className="flex items-baseline gap-2">
-                    <span className="font-semibold text-sand-300">{message.name}</span>
+                    <span className="lt-chat-name">{message.name}</span>
                     <time
-                      className="text-xs text-ink-300"
+                      className="lt-chat-time"
                       dateTime={new Date(message.sentAt).toISOString()}
                     >
                       {TIME.format(message.sentAt)}
@@ -106,24 +136,26 @@ export function RoomChat({ messages, you }: { messages: ChatMessage[]; you: stri
                           }}
                           aria-label={`Mute ${message.name}`}
                           title={`Mute ${message.name}`}
-                          className="rounded p-1.5 text-ink-300 hover:text-accent-400"
+                          className="lt-icon-btn"
                         >
                           <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                         <button
                           type="button"
                           onClick={() => void report(message)}
-                          aria-disabled={reported.includes(message.id)}
+                          aria-disabled={wasReported}
                           aria-label={`Report this message from ${message.name}`}
-                          title={reported.includes(message.id) ? 'Reported' : 'Report message'}
-                          className="rounded p-1.5 text-ink-300 hover:text-bear-400 aria-disabled:opacity-40"
+                          title={wasReported ? 'Reported' : 'Report message'}
+                          className="lt-icon-btn"
                         >
                           <Flag className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                       </span>
                     )}
                   </div>
-                  <p className="break-words whitespace-pre-wrap text-ink-100">{message.text}</p>
+                  <p className="break-words whitespace-pre-wrap">
+                    <MessageText text={message.text} />
+                  </p>
                 </li>
               );
             })
@@ -132,7 +164,7 @@ export function RoomChat({ messages, you }: { messages: ChatMessage[]; you: stri
       </div>
 
       {muted.length > 0 ? (
-        <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-ink-300">
+        <p className="lt-muted mt-2 flex flex-wrap items-center gap-2 text-xs">
           Muted:
           {muted.map((person) => (
             <button
@@ -141,7 +173,7 @@ export function RoomChat({ messages, you }: { messages: ChatMessage[]; you: stri
               onClick={() => {
                 setMuted((current) => current.filter((x) => x.memberId !== person.memberId));
               }}
-              className="rounded border border-ink-700 px-1.5 py-0.5 underline hover:text-accent-400"
+              className="underline"
             >
               {person.name} (unmute)
             </button>
@@ -149,11 +181,28 @@ export function RoomChat({ messages, you }: { messages: ChatMessage[]; you: stri
         </p>
       ) : null}
 
-      <form onSubmit={(event) => void send(event)} className="mt-3 flex gap-2">
+      <div className="lt-emote-bar" role="group" aria-label="Add an emote">
+        {EMOTES.map((emote) => (
+          <button
+            key={emote.name}
+            type="button"
+            onClick={() => {
+              addEmote(emote.name);
+            }}
+            aria-label={`Add ${emote.label}`}
+            title={emote.label}
+          >
+            <img src={emoteSrc(emote.name)} alt="" width={22} height={22} />
+          </button>
+        ))}
+      </div>
+
+      <form onSubmit={(event) => void send(event)} className="mt-2 flex gap-2">
         <label htmlFor={`${ids}-message`} className="sr-only">
           Message the table
         </label>
         <input
+          ref={input}
           id={`${ids}-message`}
           value={draft}
           maxLength={CHAT_MAX_LENGTH}
@@ -163,21 +212,21 @@ export function RoomChat({ messages, you }: { messages: ChatMessage[]; you: stri
           onChange={(event) => {
             setDraft(event.target.value);
           }}
-          className="min-w-0 flex-1 rounded-lg border border-ink-700 bg-ink-950 px-3 py-2 text-sm placeholder:text-ink-300"
+          className="lt-input"
         />
         <button
           type="submit"
           aria-disabled={busy}
           aria-label="Send message"
-          className="btn-game btn-primary px-3"
+          className="lt-btn lt-btn-primary"
         >
           <Send className="h-4 w-4" aria-hidden="true" />
         </button>
       </form>
-      <p id={`${ids}-count`} className="mt-1 text-right text-xs text-ink-300">
+      <p id={`${ids}-count`} className="lt-muted mt-1 text-right text-xs">
         {draft.length}/{CHAT_MAX_LENGTH}
       </p>
-      <p role="status" className="min-h-5 text-xs text-accent-400">
+      <p role="status" className="lt-status text-xs">
         {note}
       </p>
     </section>

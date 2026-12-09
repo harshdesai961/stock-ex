@@ -3,7 +3,9 @@ import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { RoomLobby } from '@/components/room-lobby';
 import { SiteFooter, SiteHeader } from '@/components/site-chrome';
+import { lobbyFontVariables } from '@/lib/lobby-fonts';
 import { signedInName } from '@/lib/session';
+import '@/styles/lobby.css';
 
 // /room/<CODE>: where "Create private game", "Join by code" and invite links all land.
 
@@ -30,7 +32,7 @@ export default async function RoomPage({ params }: Params) {
   return (
     <>
       <SiteHeader />
-      <main id="main" className="page-enter mx-auto max-w-5xl px-4 py-8">
+      <main id="main" className={`page-enter mx-auto max-w-6xl px-4 py-8 ${lobbyFontVariables}`}>
         <RoomLobby code={parsed.data} signedInAs={await signedInName()} />
       </main>
       <SiteFooter />
