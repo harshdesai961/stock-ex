@@ -4,6 +4,7 @@ import { SHARES_PER_COMPANY } from '../config/companies.js';
 import { settingsProblem, type GameSettings } from '../config/settings.js';
 import { dealPeriod } from './period.js';
 import { Rng, SEED_PATTERN } from './rng.js';
+import { startingSince } from '../rules/roles.js';
 import { fail, perCompany } from './state.js';
 import type { CompanyState, EngineResult, GameState, PlayerSetup, PlayerState } from './types.js';
 
@@ -53,6 +54,7 @@ export function createGame(
       cash: settings.startingCash,
       holdings: perCompany(() => 0),
       hand: [],
+      since: startingSince(),
     }));
   // Period 1's starting player is drawn; later periods rotate clockwise.
   const starter = seated[rng.int(seated.length)];

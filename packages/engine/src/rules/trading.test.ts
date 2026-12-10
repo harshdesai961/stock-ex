@@ -142,7 +142,7 @@ describe('buying and selling (rules.md section 5.1)', () => {
 });
 
 describe('turns and rounds (rules.md section 5)', () => {
-  it('goes clockwise from the starting seat for three rounds, then closes trading', () => {
+  it('goes clockwise from the starting seat for three rounds, then ends the period', () => {
     let state = newGame([0, 2, 5]);
     const order = clockwiseFrom(state.players, state.startSeat).map((p) => p.id);
     const seen: { id: string; round: number }[] = [];
@@ -154,8 +154,8 @@ describe('turns and rounds (rules.md section 5)', () => {
     }
     expect(seen.map((s) => s.id)).toEqual([...order, ...order, ...order]);
     expect(seen.map((s) => s.round)).toEqual([1, 1, 1, 2, 2, 2, 3, 3, 3]);
-    expect(state.phase).toEqual({ kind: 'TRADING_CLOSED' });
-    expect(waitingFor(state)).toBeNull();
+    // Nobody holds shares, so the period settles at once unless a Share Suspended card was dealt.
+    expect(state.period === 2 || state.phase.kind === 'SUSPENSIONS').toBe(true);
     expect(state.version).toBe(9);
   });
 
@@ -163,13 +163,12 @@ describe('turns and rounds (rules.md section 5)', () => {
     let state = newGame([0, 1]);
     for (let turn = 0; turn < 5; turn++) state = act(state, { type: 'PASS' });
     const last = applyAction(state, current(state), { type: 'PASS' }, state.version);
-    expect(last.ok && last.events.map((e) => e.type)).toEqual(['PASSED', 'TRADING_CLOSED']);
-    if (!last.ok) return;
-    expect(errorOf(applyAction(last.state, 'p0', { type: 'PASS' }, last.state.version))).toBe(
-      'WRONG_PHASE',
-    );
-    expect(errorOf(applyTimeout(last.state, last.state.version))).toBe('NOTHING_PENDING');
-    expect(getLegalActions(last.state, 'p0')).toEqual({ kind: 'NONE' });
+    expect(last.ok && last.events.slice(0, 4).map((e) => e.type)).toEqual([
+      'PASSED',
+      'TRADING_CLOSED',
+      'HANDS_REVEALED',
+      'ROLES_ASSIGNED',
+    ]);
   });
 });
 
@@ -255,6 +254,8 @@ describe('trading properties (random legal play)', () => {
           const startWorth = worth(state);
 
           for (const pick of choices.slice(0, 3 * n)) {
+            // Prices don't move while trading, so trades only swap cash for shares of equal value.
+            expect(worth(state)).toEqual(startWorth);
             const id = current(state);
             const legal = getLegalActions(state, id);
             if (legal.kind !== 'TRADE') throw new Error('expected a trade');
@@ -282,9 +283,8 @@ describe('trading properties (random legal play)', () => {
               for (const c of COMPANIES) expect(holdingOf(p, c.id) % 1_000).toBe(0);
             }
           }
-          // Prices don't move while trading, so trades only swap cash for shares of equal value.
-          expect(worth(state)).toEqual(startWorth);
-          expect(state.phase.kind).toBe('TRADING_CLOSED');
+          // The last turn ends trading: the period resolves or waits on a decision.
+          expect(state.period === 2 || state.phase.kind !== 'TRADING').toBe(true);
           expect(state.version).toBe(3 * n);
         },
       ),

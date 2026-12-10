@@ -41,6 +41,14 @@ export {
   type WindfallKind,
 } from './core/deck.js';
 export { SEED_PATTERN } from './core/rng.js';
+export { currencyAmount } from './rules/resolution.js';
+export {
+  CHAIRMAN_SHARES,
+  DIRECTOR_SHARES,
+  companyRoles,
+  type CompanyRoles,
+} from './rules/roles.js';
+export { finalResults, netWorth } from './rules/scoring.js';
 export { TRADING_ROUNDS } from './rules/trading.js';
 export { LOAN_STOCK_AMOUNT, RIGHTS_PRICE, rightsEntitlement } from './rules/windfalls.js';
 export type {
@@ -52,7 +60,15 @@ export type {
   EngineResult,
   GameState,
   Phase,
-  TradingClosedPhase,
+  GameOverPhase,
+  HoldingSince,
+  PlayerResult,
+  PriceChange,
+  PrivilegeSlot,
+  PrivilegesPhase,
+  Role,
+  SuspensionSlot,
+  SuspensionsPhase,
   TradingPhase,
   PlayerId,
   PlayerSetup,

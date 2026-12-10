@@ -3,6 +3,7 @@
 
 import { LOT_SIZE, type CompanyId } from '../config/companies.js';
 import { nextSeat } from '../core/period.js';
+import { closeTrading } from './resolution.js';
 import {
   companyOf,
   fail,
@@ -41,10 +42,7 @@ export function endTurn(state: GameState, events: EngineEvent[]): EngineResult {
   if (phase.kind !== 'TRADING') return fail('WRONG_PHASE', 'Nobody is trading.');
   const turnsTaken = phase.turnsTaken + 1;
   if (turnsTaken >= TRADING_ROUNDS * state.players.length) {
-    return ok({ ...state, phase: { kind: 'TRADING_CLOSED' } }, [
-      ...events,
-      { type: 'TRADING_CLOSED', period: state.period },
-    ]);
+    return closeTrading(state, events);
   }
   return ok(
     {

@@ -102,9 +102,9 @@ Worked out at the end of the period from holdings at that moment, separately for
 
 - **Chairman:** holds at least 1,00,000 shares. Only one per company: if two players qualify,
   whoever reached 1,00,000 first is Chairman (R2). The Chairman may withdraw **the single most
-  negative card of that company from all revealed hands**, or decline. If several cards share
-  that value, it doesn't matter which is removed; the engine takes the first one clockwise from
-  the starting player (R6).
+  negative card of that company from all revealed hands**, or decline. Only cards below zero
+  count (R11). If several cards share that value, it doesn't matter which is removed; the engine
+  takes the first one clockwise from the starting player (R6).
 - **Director:** holds 50,000 to 99,000 shares. If several players qualify, the largest holding
   wins; on equal holdings, whoever reached that holding first (R2). The Director may withdraw
   **one card of that company from their own hand**, any one by default (house rule
@@ -174,7 +174,7 @@ Where the spec or rule book left a gap, this is what we decided.
 | Id | Ruling | Decided |
 |---|---|---|
 | R1 | A Rights Issue opens the offer to the other holders even if the card holder buys no shares. | Confirmed by the developers, 2026-12-09 |
-| R2 | "Reached first" is the action sequence number of the moment a player's holding last rose to that threshold or above. Falling below it clears the record; climbing back starts a new, later one. Rights Issue purchases count as actions. | Confirmed, 2026-12-09 |
+| R2 | "Reached first" is the action sequence number of the moment a player's holding last rose to that threshold or above. Falling below it clears the record; climbing back starts a new, later one. Rights Issue purchases count as actions. For Directors, who are compared on equal holdings, "reached that holding" is when the holding last changed to its current amount. Any tie left after that goes to the first seat clockwise from the starting player. | Confirmed, 2026-12-09 |
 | R3 | Privileges are decided all at once: all Chairmen together under one timer, then the Directors who may act together under a second timer. | Confirmed, 2026-12-09 |
 | R4 | Currency amounts round to the nearest ₹5,000 with exact halves rounded up (₹2,500 → ₹5,000), for gains and payments alike. A payment is capped at the player's cash. | Confirmed, 2026-12-09 |
 | R5 | Timeouts: a trading turn passes; Chairman and Director withdraw their most negative card as in section 6.1; Share Suspended and Rights Issue offers decline. | From the spec |
@@ -183,3 +183,4 @@ Where the spec or rule book left a gap, this is what we decided.
 | R8 | Movement and freezes apply to insolvent companies too: a frozen insolvent company stays at 0. | Engine default |
 | R9 | The rule book's "Total 43" price cards is a misprint: 46 distinct values × 2 = 92, which makes 108 cards with the currency and windfall cards. | From the spec |
 | R10 | With `maxWindfallsPerHand` set, cards are still dealt one at a time clockwise; a windfall that would take a hand over the cap is set aside (out for the period) and that player takes the next card instead. | Engine default |
+| R11 | "Most negative card" means the lowest card *below zero*. If no card of a company below zero is in play, its Chairman has nothing to withdraw and the Director may act instead. On timeout a Director withdraws only a card below zero; with `directorMayWithdrawAnyOwnCard` off, a Director's only option is their own card below zero. | Engine default |

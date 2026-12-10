@@ -11,11 +11,12 @@ import {
 } from '../rules/windfalls.js';
 import type { CardId } from './deck.js';
 import { holdingOf, perCompany, playerById } from './state.js';
-import type { GameState, PlayerId, PlayerState } from './types.js';
+import type { GameState, PlayerId, PlayerState, Role } from './types.js';
 
 /** Who the game is waiting on. The server times them and calls applyTimeout when time runs out. */
 export type Waiting = {
-  readonly kind: 'TURN' | 'RIGHTS_OFFER';
+  /** TURN and RIGHTS_OFFER wait for one player; PRIVILEGE waits for everyone deciding (R3). */
+  readonly kind: 'TURN' | 'RIGHTS_OFFER' | 'PRIVILEGE' | 'SUSPENSION';
   readonly playerIds: readonly PlayerId[];
 } | null;
 
@@ -48,6 +49,20 @@ export type LegalActions =
       readonly kind: 'RIGHTS_OFFER';
       readonly companyId: CompanyId;
       readonly maxQty: number;
+    }
+  | {
+      /** One PRIVILEGE action per entry: withdraw one of `cardIds`, or decline with null. */
+      readonly kind: 'PRIVILEGES';
+      readonly choices: readonly {
+        readonly companyId: CompanyId;
+        readonly role: Role;
+        readonly cardIds: readonly CardId[];
+      }[];
+    }
+  | {
+      /** Freeze any company with the Share Suspended card `cardId`, or use none. */
+      readonly kind: 'SUSPENSION';
+      readonly cardId: CardId;
     };
 
 const NONE: LegalActions = { kind: 'NONE' };
@@ -63,7 +78,13 @@ export function waitingFor(state: GameState): Waiting {
       const offer = phase.queue[0];
       return offer ? { kind: 'RIGHTS_OFFER', playerIds: [offer.playerId] } : null;
     }
-    case 'TRADING_CLOSED':
+    case 'PRIVILEGES':
+      return { kind: 'PRIVILEGE', playerIds: [...new Set(phase.pending.map((s) => s.playerId))] };
+    case 'SUSPENSIONS': {
+      const slot = phase.queue[0];
+      return slot ? { kind: 'SUSPENSION', playerIds: [slot.playerId] } : null;
+    }
+    case 'GAME_OVER':
       return null;
   }
 }
@@ -116,7 +137,17 @@ export function getLegalActions(state: GameState, playerId: PlayerId): LegalActi
         maxQty: maxRightsTake(state, player, phase.companyId, offer.entitlement),
       };
     }
-    case 'TRADING_CLOSED':
+    case 'PRIVILEGES': {
+      const choices = phase.pending
+        .filter((slot) => slot.playerId === player.id)
+        .map((slot) => ({ companyId: slot.companyId, role: slot.role, cardIds: slot.options }));
+      return choices.length > 0 ? { kind: 'PRIVILEGES', choices } : NONE;
+    }
+    case 'SUSPENSIONS': {
+      const slot = phase.queue[0];
+      return slot?.playerId === player.id ? { kind: 'SUSPENSION', cardId: slot.cardId } : NONE;
+    }
+    case 'GAME_OVER':
       return NONE;
   }
 }
