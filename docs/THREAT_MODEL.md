@@ -72,6 +72,11 @@ flowchart LR
 | Apps → Postgres | SQL injection | Drizzle parameterised queries; DDL quoting via `format(%I, %L)` | A05 | ✅ M0 |
 | Apps → Postgres | Compromised app alters schema | App role has data privileges only; healthcheck verifies | A01/A08 | ✅ M0 |
 | Apps → Redis | Unauthenticated access | `requirepass`, bound to 127.0.0.1 locally | A02 | ✅ M0 |
+| Browser → server (`/api/rules/ask`) | Prompt injection: the question tries to override instructions or reveal the system prompt | Question ≤ 300 characters, Zod-checked, passed as delimited data; fixed system prompt; answers only from retrieved chunks, with citations that must be among them; rendered as plain text; the assistant has no game state and no tools that change anything | A05 · LLM01, LLM07 | ⏳ M6 |
+| Browser → server (`/api/rules/ask`) | Cost exhaustion ("denial of wallet") | 5 questions/min per person, global daily budget, cached repeat answers, token limits and timeout, provider spending cap; over budget falls back to full-text search with no model call | A06 · LLM10 | ⏳ M6 |
+| Server → AI worker → model provider | Personal data or hidden cards reach a third party | Only the AI worker holds the keys; bots get their own projection only; seat labels instead of names; no chat or ids; the coach runs only after Game Over, when everything is public | A01 · LLM02 | ⏳ M6 |
+| AI worker → engine | Model output trusted blindly (an illegal move, invented numbers) | Zod-validated structured output; the engine validates every proposed action like a human click; coach numbers checked against the replay (`verify`); fallback to the Hard bot or a template | A08 · LLM05, LLM06, LLM09 | ⏳ M6 |
+| Repo → retrieval index | Poisoned or injected content in the index | Only reviewed files from the repo are ingested (`pnpm ai:ingest`); user text is never indexed; chunks carry a content hash | A08 · LLM04, LLM08 | ⏳ M6 |
 | Logs | Secrets / PII in logs | pino redaction of auth headers, cookies, passwords, tokens, emails (tested) | A09 | ✅ M0 |
 | Config | App runs with missing/weak secret | Zod env validation at boot; secrets ≥ 32 bytes; CHANGE-ME rejected | A02/A04 | ✅ M0 |
 | Repo | Secret committed | gitleaks pre-commit (fails closed) + CI scan of new commits | A03/A08 | ✅ M0 |

@@ -52,7 +52,7 @@ You are building a production-quality, web-based, real-time multiplayer adaptati
 | Auth | Better Auth in the Next.js app (email + password, Google OAuth), sessions in Postgres, httpOnly Secure SameSite cookies. **Guest play** with only a nickname. Next.js issues a short-lived (≈5 min) signed socket token (JWT via `jose`); the game server verifies it on the handshake and on reconnect. **No tokens in localStorage.** |
 | Email | Resend (or similar) for verification and password-reset emails |
 | Bot protection | Cloudflare Turnstile on sign-up |
-| AI (Milestone 6, feature-flagged) | LangGraph.js with a provider-agnostic chat model configured by env vars, in `apps/ai-worker`, consuming BullMQ jobs |
+| AI (Milestone 6, feature-flagged) | LangGraph.js with a provider-agnostic chat model and embedding model configured by env vars, in `apps/ai-worker`, consuming BullMQ jobs. Retrieval (RAG) on Postgres with `pgvector` plus Postgres full-text search (ADR-0011). Only `apps/ai-worker` holds the model API keys. |
 | Testing | Vitest, fast-check, Playwright + `@axe-core/playwright`, Artillery (Socket.IO load tests) |
 | Observability | pino (with redaction), Sentry (web + server, PII scrubbing on), `/health` endpoints, uptime monitor |
 | Dev tooling | ESLint (incl. security + react-hooks plugins), Prettier, Husky + lint-staged, gitleaks |
@@ -246,6 +246,7 @@ Propose details in the plan. Minimum tables:
 - `game_players`: game_id, user_id nullable, guest_name, seat, is_bot, bot_level, final_cash, final_net_worth, placement.
 - `game_events`: game_id, seq, type, payload jsonb, created_at. **Append-only** (no updates or deletes from app code).
 - `user_stats`: games played, wins, best net worth, average placement.
+- M6, only with `FEATURE_AI=true`: `rule_chunks` (id, source file, section or ruling id, text, `tsvector`, `vector` embedding, content hash) for the rules assistant (9.3); `game_reviews` (game_id, seat, review jsonb, model, created_at) for the post-game coach (9.4), deleted or anonymised with the account like the rest of the game history.
 
 Two database roles: an app role (read/write data, no DDL) and a migration role. Indexes where queries need them. Seed scripts for local development only.
 
@@ -275,12 +276,41 @@ Two database roles: an app role (read/write data, no DDL) and a migration role. 
 
 ### 9.2 LLM bot + market commentator (`apps/ai-worker`, Milestone 6, behind `FEATURE_AI=true`)
 
+- **One bot contract:** every bot, heuristic or LLM, implements `chooseAction(view, rng) → Action` over `projectForPlayer` output, which includes that player's legal actions. The LLM bot is one more implementation, with the Hard bot as its fallback.
 - LangGraph.js graph: `observe` (compact summary from the bot's projection only) → `analyze` (tools: `getExpectedMovements`, `getLegalActions`, `simulateAction`) → `decide` (Zod-validated structured output) → `validate` (engine; retry once with the error) → `fallback` (Hard heuristic bot on error or timeout).
 - The LLM never mutates state; it only proposes an action from the legal set.
-- **Prompt-injection safety:** player names, chat and any user text are passed as clearly delimited data, never as instructions; the bot cannot output anything except a legal action.
+- **Prompt-injection safety:** the model sees seat labels ("Player 3"), never player names, ids or chat, so neither user text nor personal data reaches the provider. Any other text is passed as clearly delimited data, never as instructions. The bot cannot output anything except a legal action.
+- **Tools are engine functions:** `getLegalActions`, expected movements and `simulateAction` are pure functions of the bot's view, the same ones the heuristic bots use.
 - Guards: 8s timeout, token limits, per-game call budget, global rate limit; degrade to heuristic bots if the API key is missing.
 - Personas (e.g. "Cautious value investor", "Aggressive speculator"); a short reasoning "thought bubble" in the Market Tape after the move.
 - **Market commentator:** after each reveal, one fictional headline per big mover, with a template fallback when AI is off.
+
+### 9.3 Rules assistant: retrieval-augmented answers (`apps/ai-worker`, Milestone 6, behind `FEATURE_AI=true`)
+
+Players ask rules questions in plain language ("Can I sell shares of an insolvent company?") on How to Play and from an in-game help button. Answers come only from our own rules text, with citations.
+
+- **Corpus:** `docs/rules/rules.md` and the How to Play content, and nothing else. No user text is ever indexed. `pnpm ai:ingest` splits them by heading (one chunk per section or ruling, e.g. "6.2 Insolvency", "R11"), embeds each chunk and upserts it into `rule_chunks`, re-embedding only chunks whose content hash changed.
+- **Retrieval:** hybrid search. Top matches from `pgvector` cosine similarity (HNSW index) and from Postgres full-text search are merged with reciprocal rank fusion; the best 5 chunks go to the model.
+- **Answer:** a Zod-validated structured answer: the text plus the section or ruling ids it relies on, which must be among the retrieved chunks. If the passages don't cover the question, it says so instead of guessing. Rendered as plain text with links to the cited sections.
+- **Flow:** the browser calls the game server (`POST /api/rules/ask`, question ≤ 300 characters, Zod-checked, rate-limited); the server enqueues a BullMQ job and waits up to 10 s; the AI worker retrieves and answers. The assistant never sees game state.
+- **Guards:** 5 questions per minute per person, a global daily budget, cached answers for repeated questions, the 9.2 timeout and token limits. With AI off or over budget, it falls back to full-text search results only, with no model call.
+- **Privacy:** questions are sent to the model and embedding provider but not stored; logs record only length, latency and cited ids.
+
+### 9.4 Post-game coach (Milestone 6, behind `FEATURE_AI=true`, accounts only)
+
+After a game, a seated account holder can ask for a short review of their own play from match history.
+
+- **Input:** the finished game's event log (`game_events`), replayed by the engine. After Game Over every hand and the seed are public, so nothing hidden leaks.
+- **Graph:** `summarise` (deterministic, no model: per-period prices, trades, holdings and net worth) → `find moments` (deterministic: the biggest net-worth swings, a Chairman or Director threshold just missed, shares sold just before a rise) → `retrieve` (the rules behind each moment, via 9.3's index) → `write` (the model writes 3 to 5 moments, each with the period, what happened, a rule citation and a tip, as Zod-validated output) → `verify` (every number in the review must appear in the summary; otherwise retry once, then use a template review).
+- Generated on request, stored once in `game_reviews`, and it covers one game only: no profiling across games. Player names are replaced by seat labels before anything reaches the model.
+
+### 9.5 AI evaluation
+
+Measured, not assumed; results are recorded in `docs/LEARNING.md` at the end of M6.
+
+- **Bots:** `pnpm sim -- --bots llm,hard,medium --games N` reports win rate against the heuristic bots, illegal proposals caught by `validate`, retries, fallback rate, p50/p95 latency, and tokens and cost per game, under a hard spending cap.
+- **Rules assistant:** `pnpm ai:eval` runs a golden set of at least 30 questions, each with the section that answers it. It reports retrieval recall@5, whether answers cite the right section, and how often "not covered" is said correctly. Run by hand or nightly, not in every CI run.
+- **Coach:** the share of reviews passing `verify` on the first try.
 
 ---
 
@@ -388,6 +418,7 @@ Most DPDP obligations apply from 13 May 2027; we comply by design now.
 - **Retention:** security logs and related traffic data kept at least 1 year then deleted; accounts inactive 3 years deleted after advance email notice (scheduled job); finished guest games anonymised.
 - **Breach readiness:** `docs/INCIDENT_RUNBOOK.md` covering notification to the Board without delay, a detailed report within 72 hours, and notifying affected users by email.
 - **Processors:** list every vendor touching personal data (hosting, database, email, Sentry) in `docs/DATA_INVENTORY.md`; Sentry and logs must scrub PII.
+- **AI providers (M6):** the model and embedding provider is a processor. It receives game data with seat labels instead of names, and rules questions, which are not stored. Nothing is sent while `FEATURE_AI=false`.
 
 ### 12.4 Legal and IP
 
@@ -460,7 +491,8 @@ Most DPDP obligations apply from 13 May 2027; we comply by design now.
 
 **M6: AI**
 - LangGraph bot and market commentator behind a feature flag, with cost and latency guards, prompt-injection safety and fallback.
-- *Done when:* AI bots finish full games with 0 illegal moves reaching the engine.
+- Rules assistant with hybrid retrieval over the rules (9.3), the post-game coach (9.4) and the evaluations (9.5).
+- *Done when:* AI bots finish full games with 0 illegal moves reaching the engine; the rules golden set reaches recall@5 ≥ 90% and every answer cites a retrieved section; every stored coach review passes `verify`; and with `FEATURE_AI=false` or no API key everything still works through its fallback.
 
 **M7: Ship**
 - Production deployment, Sentry, uptime monitoring, backup restore tested, Artillery load test, README with architecture diagram, GIF/screenshots, live demo link and "what we learned".
