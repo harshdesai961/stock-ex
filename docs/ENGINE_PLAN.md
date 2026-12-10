@@ -150,8 +150,12 @@ and the per-room queue on top.
 - public data: prices, history, bank supply, insolvency, holdings, cash, net worth, roles, the
   phase, whose turn it is, and the tape (built from public events);
 - the viewer's own hand;
+- the viewer's legal actions (`getLegalActions`), so a bot or the M6 LLM bot needs nothing else;
 - other players' card **counts** only;
 - after the reveal, every hand for that period.
+
+It is plain JSON (no classes or functions), so the same object can go over a socket, into a
+bot, or be summarised for a model prompt.
 
 It never contains `rngState`, the undealt cards or, before the end of the game, the seed. The web
 `TableView` maps straight from it: today's sample-data preview becomes the real screen in
@@ -159,8 +163,11 @@ Milestone 3.
 
 ## 7. Bots (`bots/`)
 
-`chooseAction(view: PlayerView, legal: LegalActions, rng): Action`. Bots see only their own
-projection (spec section 9.1) and use their own seeded generator, so simulations repeat exactly.
+`chooseAction(view: PlayerView, rng): Action`, with the legal actions inside the view. Bots see
+only their own projection (spec section 9.1) and use their own seeded generator, so simulations
+repeat exactly. This contract is the seam for the M6 LLM bot (spec 9.2): it is one more
+implementation, with Hard as its fallback. The bots' helpers (expected movement per company,
+`simulateAction`) are pure functions of the view, so they double as the LLM bot's tools.
 
 - **Easy:** a random legal action, slightly weighted towards companies its own cards favour.
 - **Medium:** expected movement = sum of its own cards. It buys the best expected return per

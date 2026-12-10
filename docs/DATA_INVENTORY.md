@@ -35,6 +35,15 @@ Guests provide no email, phone, birth date, location or contacts.
 | Age confirmation timestamp | Proof of 18+ confirmation | Postgres `profiles.age_confirmed_at` | Hosting DB provider | Until deletion |
 | Game history, stats | Match history, leaderboards, replays | Postgres | Hosting DB provider | Until deletion; then anonymised |
 
+## AI features (from M6, only when `FEATURE_AI=true`)
+
+| Data | Purpose | Where | Processor | Retention |
+|---|---|---|---|---|
+| Rules assistant question (≤ 300 characters) | Answer it from the rules text | Sent to the model and embedding provider; never stored. Logs keep only its length, latency and the cited section ids | Model and embedding provider | Not stored |
+| Rules assistant rate-limit counters (key = account or guest id, or IP) | Cap cost and abuse | Redis | Hosting Redis provider | Expire with their window |
+| Post-game coach review (accounts only) | Show the review again without another model call | Postgres `game_reviews` | Hosting DB provider | With the game history: deleted or anonymised when the account is deleted |
+| Game data sent to the model (a bot's view, a finished game's events) | LLM bot moves, headlines, coach reviews | Sent with seat labels ("Player 3") instead of names; no ids, no chat | Model provider | Not stored by us beyond `game_reviews` |
+
 ## Operational data
 
 | Data | Purpose | Where | Retention |
@@ -52,6 +61,7 @@ Guests provide no email, phone, birth date, location or contacts.
 | SMTP email provider (whichever `SMTP_HOST` points at; see docs/EMAIL.md) | Sends verification and reset emails | M4 (chosen per deployment) |
 | Sentry | Error tracking | M2 |
 | Cloudflare | DNS, TLS, Turnstile | M4/M7 |
+| Model and embedding provider (chosen by env vars) | LLM bot, headlines, rules assistant, coach | M6, only with `FEATURE_AI=true` |
 
 ## Not collected, by design
 

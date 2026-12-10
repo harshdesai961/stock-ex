@@ -83,6 +83,14 @@ Chosen for later milestones (installed when first used): socket.io 4.8.4, @socke
 - **Accepted:** a *moderate* esbuild advisory (dev server CORS) inside `drizzle-kit`'s dev-only loader. It never runs in production and is below the CI threshold; revisit on the next drizzle-kit release.
 - **Accepted (2026-11-19):** *high* GHSA-fc5q-39xc-vjpf, a ReDoS in `picomatch` <=4.0.7 with **no patched release** (4.0.7 is the latest), so no override is possible. Every path to it is tooling: `typescript-eslint` (via `@stock-ex/config`), Vitest/Vite and `tinyglobby`. They only match glob patterns from our own config, never user input, and none of it ships in the web app or game server. Listed in `auditConfig.ignoreGhsas` in `pnpm-workspace.yaml` so the audit still fails on every other high or critical advisory. **Remove the entry** once picomatch ships a fix (Dependabot will raise the bump).
 
+## ADR-0011: Retrieval for the AI features lives in Postgres (pgvector + full-text) (2026-12-10)
+
+- **Context:** M6 adds a rules assistant and a post-game coach that answer from our own rules text (spec 9.3, 9.4). That needs embeddings, a similarity index and keyword search over a few hundred chunks.
+- **Decision:** Store chunks in Postgres: a `vector` column with an HNSW index (the `pgvector` extension) and a `tsvector` column for full-text search, merged with reciprocal rank fusion. The embedding and chat models are chosen by env vars, so the provider can change without code changes. Only `apps/ai-worker` holds the API keys.
+- **Why not Redis vector search:** it needs Redis Stack modules that managed Redis plans often lack, and our Redis is sized and set to `noeviction` for queues and live games (spec 2).
+- **Why not a dedicated vector database** (Pinecone, Qdrant, Weaviate): one more service to run, secure, pay for and list as a data processor, for a corpus this small.
+- **Consequences (in M6, not before):** `docker-compose.yml` moves from `postgres:18-alpine` to the official `pgvector/pgvector:pg18` image (same Postgres 18); a migration runs `CREATE EXTENSION vector` as the migration role; the managed Postgres chosen in M7 must support `pgvector` (most do). The npm packages (LangGraph.js, the model SDKs, the pgvector Drizzle helpers) get their rows here when they are installed.
+
 ## Dependencies added in M0
 
 | Package | Licence | Why we need it |
