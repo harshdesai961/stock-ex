@@ -1,7 +1,7 @@
 // The engine's state, events and errors.
 //
 // GameState is secret: it holds every hand, the generator state and the seed. Only
-// projectForPlayer (PR 6) may turn it into something a client sees.
+// projectForPlayer (view/project.ts) may turn it into something a client sees.
 
 import type { CompanyId } from '../config/companies.js';
 import type { GameSettings } from '../config/settings.js';
