@@ -1,5 +1,4 @@
-// The engine's state, events and errors. Each later pull request adds its phases, actions and
-// events here (docs/ENGINE_PLAN.md section 10).
+// The engine's state, events and errors.
 //
 // GameState is secret: it holds every hand, the generator state and the seed. Only
 // projectForPlayer (PR 6) may turn it into something a client sees.
@@ -28,6 +27,16 @@ export interface PlayerState extends PlayerSetup {
   readonly holdings: Readonly<Record<CompanyId, number>>;
   /** This period's cards, private until the reveal. */
   readonly hand: readonly Card[];
+  /** When each holding reached its current state, for Chairman and Director tie-breaks (R2). */
+  readonly since: Readonly<Record<CompanyId, HoldingSince>>;
+}
+
+/** Action sequence numbers (GameState.seq); smaller means earlier. */
+export interface HoldingSince {
+  /** When the holding last changed to its current amount (Director ties). */
+  readonly held: number;
+  /** When the holding last rose to 1,00,000 or more; null while below (Chairman ties). */
+  readonly chairman: number | null;
 }
 
 export interface CompanyState {
@@ -52,14 +61,6 @@ export interface TradingPhase {
   readonly turnsTaken: number;
 }
 
-/**
- * Trading is over and the period waits for end-of-period resolution, which arrives in PR 5 and
- * replaces this phase. Nothing can act in it.
- */
-export interface TradingClosedPhase {
-  readonly kind: 'TRADING_CLOSED';
-}
-
 /** One holder still to answer a Rights Issue offer. */
 export interface RightsOffer {
   readonly playerId: PlayerId;
@@ -80,8 +81,72 @@ export interface RightsIssueOffersPhase {
   readonly resume: TradingPhase;
 }
 
-/** Later pull requests add the end-of-period decision phases and GAME_OVER to this union. */
-export type Phase = TradingPhase | RightsIssueOffersPhase | TradingClosedPhase;
+export type Role = 'CHAIRMAN' | 'DIRECTOR';
+
+/** A Chairman or Director who may withdraw one card of a company. */
+export interface PrivilegeSlot {
+  readonly companyId: CompanyId;
+  readonly playerId: PlayerId;
+  readonly role: Role;
+  /** Cards they may withdraw. A Chairman has exactly one: the most negative card (R6, R11). */
+  readonly options: readonly CardId[];
+}
+
+/**
+ * Hands are revealed and privileges are decided all at once (R3): first every Chairman, then
+ * every Director whose company still has no withdrawal.
+ */
+export interface PrivilegesPhase {
+  readonly kind: 'PRIVILEGES';
+  readonly step: 'CHAIRMEN' | 'DIRECTORS';
+  /** Decisions still to come in this step. */
+  readonly pending: readonly PrivilegeSlot[];
+  /** Companies that already had a card withdrawn this period. */
+  readonly withdrawn: readonly CompanyId[];
+}
+
+/** One Share Suspended card still to be used. */
+export interface SuspensionSlot {
+  readonly playerId: PlayerId;
+  readonly cardId: CardId;
+}
+
+/** Share Suspended cards are used one at a time, clockwise from the starting player. */
+export interface SuspensionsPhase {
+  readonly kind: 'SUSPENSIONS';
+  /** First entry is the card being decided now. */
+  readonly queue: readonly SuspensionSlot[];
+  /** Companies frozen so far: their price does not move this period. */
+  readonly frozen: readonly CompanyId[];
+}
+
+export interface PlayerResult {
+  readonly playerId: PlayerId;
+  /** 1 is the winner; players tied on net worth and cash share a placement. */
+  readonly placement: number;
+  readonly cash: number;
+  /** Shares held × final price, per company. */
+  readonly holdingsValue: Readonly<Record<CompanyId, number>>;
+  readonly netWorth: number;
+}
+
+export interface GameOverPhase {
+  readonly kind: 'GAME_OVER';
+  /** Best first. */
+  readonly results: readonly PlayerResult[];
+}
+
+export type Phase =
+  TradingPhase | RightsIssueOffersPhase | PrivilegesPhase | SuspensionsPhase | GameOverPhase;
+
+export interface PriceChange {
+  readonly companyId: CompanyId;
+  readonly from: number;
+  readonly to: number;
+  /** Sum of the company's price cards in play after withdrawals. */
+  readonly movement: number;
+  readonly frozen: boolean;
+}
 
 /** What a player asks to do. The server validates the shape with Zod; the engine checks again. */
 export type Action =
@@ -98,7 +163,11 @@ export type Action =
       readonly qty: number;
     }
   /** Answer to a Rights Issue offer: shares to take, 0 to decline. */
-  | { readonly type: 'RIGHTS_OFFER'; readonly qty: number };
+  | { readonly type: 'RIGHTS_OFFER'; readonly qty: number }
+  /** A Chairman or Director withdraws one of their options, or declines with null. */
+  | { readonly type: 'PRIVILEGE'; readonly companyId: CompanyId; readonly cardId: CardId | null }
+  /** The Share Suspended card at the front of the queue freezes a company, or null to skip. */
+  | { readonly type: 'SUSPEND'; readonly companyId: CompanyId | null };
 
 export interface GameState {
   /** stateVersion: +1 on every accepted change. Actions name the version they target. */
@@ -181,7 +250,70 @@ export type EngineEvent =
       readonly companyId: CompanyId;
       readonly timedOut: boolean;
     }
-  | { readonly type: 'TRADING_CLOSED'; readonly period: number };
+  | { readonly type: 'TRADING_CLOSED'; readonly period: number }
+  | {
+      readonly type: 'HANDS_REVEALED';
+      /** Public from here on: every hand left at the end of trading. */
+      readonly hands: Readonly<Record<PlayerId, readonly CardId[]>>;
+    }
+  | {
+      readonly type: 'ROLES_ASSIGNED';
+      readonly roles: readonly {
+        readonly companyId: CompanyId;
+        readonly chairmanId: PlayerId | null;
+        readonly directorId: PlayerId | null;
+      }[];
+    }
+  | {
+      readonly type: 'CARD_WITHDRAWN';
+      readonly companyId: CompanyId;
+      readonly playerId: PlayerId;
+      readonly role: Role;
+      readonly cardId: CardId;
+      /** Whose hand the card came from. */
+      readonly fromPlayerId: PlayerId;
+      readonly timedOut: boolean;
+    }
+  | {
+      readonly type: 'PRIVILEGE_DECLINED';
+      readonly companyId: CompanyId;
+      readonly playerId: PlayerId;
+      readonly role: Role;
+      readonly timedOut: boolean;
+    }
+  | {
+      readonly type: 'MOVEMENTS_COMPUTED';
+      readonly movements: Readonly<Record<CompanyId, number>>;
+    }
+  | {
+      readonly type: 'SUSPENSION_USED';
+      readonly playerId: PlayerId;
+      readonly cardId: CardId;
+      /** null: the card was not used. */
+      readonly companyId: CompanyId | null;
+      readonly timedOut: boolean;
+    }
+  | { readonly type: 'PRICES_SETTLED'; readonly changes: readonly PriceChange[] }
+  | {
+      readonly type: 'CURRENCY_APPLIED';
+      /** +10% cards minus −10% cards across all hands. */
+      readonly net: number;
+      /** Percent of cash paid (negative) or received (positive); 0 when net is 0. */
+      readonly percent: number;
+      /** Rupees each player received (positive) or paid (negative). */
+      readonly adjustments: Readonly<Record<PlayerId, number>>;
+    }
+  | {
+      readonly type: 'INSOLVENCY_CHANGED';
+      readonly companyId: CompanyId;
+      readonly insolvent: boolean;
+    }
+  | {
+      readonly type: 'GAME_OVER';
+      readonly results: readonly PlayerResult[];
+      /** Revealed so players can replay the deals and check them. */
+      readonly seed: string;
+    };
 
 export type EngineErrorCode =
   // createGame

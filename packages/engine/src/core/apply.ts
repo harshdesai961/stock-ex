@@ -4,6 +4,8 @@
 // state untouched. Both take the version the caller saw, so a stale click or a timer that fires
 // after the player already acted is rejected instead of applied twice.
 
+import { decidePrivilege, decideSuspension, timeOutPrivileges } from '../rules/resolution.js';
+import { trackHoldings } from '../rules/roles.js';
 import { buy, pass, sell } from '../rules/trading.js';
 import {
   answerRightsOffer,
@@ -36,18 +38,27 @@ function isAction(value: unknown): value is Action {
       );
     case 'RIGHTS_OFFER':
       return typeof action.qty === 'number';
+    case 'PRIVILEGE':
+      return isCompanyId(action.companyId) && (action.cardId === null || isCardId(action.cardId));
+    case 'SUSPEND':
+      return action.companyId === null || isCompanyId(action.companyId);
     default:
       return false;
   }
 }
 
-/** An accepted change: one more state version and one more action in the sequence. */
-function committed(result: EngineResult): EngineResult {
+/**
+ * An accepted change: one more state version, one more action in the sequence, and every holding
+ * the action changed stamped with that sequence number (R2).
+ */
+function committed(before: GameState, result: EngineResult): EngineResult {
   if (!result.ok) return result;
-  return {
-    ...result,
-    state: { ...result.state, version: result.state.version + 1, seq: result.state.seq + 1 },
+  const bumped = {
+    ...result.state,
+    version: result.state.version + 1,
+    seq: result.state.seq + 1,
   };
+  return { ...result, state: trackHoldings(before, bumped) };
 }
 
 function trade(state: GameState, player: PlayerState, action: Action): EngineResult {
@@ -65,7 +76,9 @@ function trade(state: GameState, player: PlayerState, action: Action): EngineRes
     case 'PLAY_RIGHTS_ISSUE':
       return playRightsIssue(state, player, action.cardId, action.companyId, action.qty);
     case 'RIGHTS_OFFER':
-      return fail('WRONG_PHASE', 'No Rights Issue offer is open.');
+    case 'PRIVILEGE':
+    case 'SUSPEND':
+      return fail('WRONG_PHASE', 'That is not a trading action.');
   }
 }
 
@@ -86,14 +99,23 @@ export function applyAction(
   switch (phase.kind) {
     case 'TRADING':
       if (phase.turnSeat !== player.seat) return fail('NOT_YOUR_TURN', 'It is not your turn.');
-      return committed(trade(state, player, action));
+      return committed(state, trade(state, player, action));
     case 'RIGHTS_ISSUE_OFFERS':
       if (action.type !== 'RIGHTS_OFFER') {
         return fail('WRONG_PHASE', 'Waiting for answers to a Rights Issue.');
       }
-      return committed(answerRightsOffer(state, player, action.qty, false));
-    case 'TRADING_CLOSED':
-      return fail('WRONG_PHASE', 'Trading is closed.');
+      return committed(state, answerRightsOffer(state, player, action.qty, false));
+    case 'PRIVILEGES':
+      if (action.type !== 'PRIVILEGE') return fail('WRONG_PHASE', 'Waiting for privileges.');
+      return committed(
+        state,
+        decidePrivilege(state, player, action.companyId, action.cardId, false),
+      );
+    case 'SUSPENSIONS':
+      if (action.type !== 'SUSPEND') return fail('WRONG_PHASE', 'Waiting for Share Suspended.');
+      return committed(state, decideSuspension(state, player, action.companyId, false));
+    case 'GAME_OVER':
+      return fail('WRONG_PHASE', 'The game is over.');
   }
 }
 
@@ -108,8 +130,12 @@ export function applyTimeout(state: GameState, expectedVersion: number): EngineR
   if (!waiting || !player) return fail('NOTHING_PENDING', 'The game is not waiting on anyone.');
   switch (waiting.kind) {
     case 'TURN':
-      return committed(pass(state, player, true));
+      return committed(state, pass(state, player, true));
     case 'RIGHTS_OFFER':
-      return committed(answerRightsOffer(state, player, 0, true));
+      return committed(state, answerRightsOffer(state, player, 0, true));
+    case 'PRIVILEGE':
+      return committed(state, timeOutPrivileges(state));
+    case 'SUSPENSION':
+      return committed(state, decideSuspension(state, player, null, true));
   }
 }
