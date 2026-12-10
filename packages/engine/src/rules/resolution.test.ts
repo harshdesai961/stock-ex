@@ -5,9 +5,8 @@ import { DEFAULT_HOUSE_RULES, DEFAULT_SETTINGS, type GameSettings } from '../con
 import { applyAction, applyTimeout } from '../core/apply.js';
 import { createGame } from '../core/create.js';
 import { DECK } from '../core/deck.js';
-import { getLegalActions, waitingFor, type LegalActions } from '../core/legal.js';
+import { getLegalActions, waitingFor } from '../core/legal.js';
 import { clockwiseFrom } from '../core/period.js';
-import { Rng } from '../core/rng.js';
 import {
   companyOf,
   holdingOf,
@@ -17,6 +16,7 @@ import {
   withPlayer,
 } from '../core/state.js';
 import type { Action, EngineEvent, EngineResult, GameState } from '../core/types.js';
+import { playRandomGame } from '../testing/random-play.js';
 import { currencyAmount } from './resolution.js';
 import { companyRoles, trackHoldings } from './roles.js';
 import { finalResults } from './scoring.js';
@@ -404,69 +404,6 @@ describe('game over (rules.md section 6.3)', () => {
 });
 
 describe('whole games (random legal play)', () => {
-  /** Picks a random legal answer for whoever the game waits on, or lets the timer run out. */
-  function randomMove(state: GameState, rng: Rng): EngineResult {
-    const waiting = waitingFor(state);
-    const id = waiting?.playerIds[rng.int(waiting.playerIds.length)];
-    if (id === undefined || rng.int(8) === 0) return applyTimeout(state, state.version);
-    const legal: LegalActions = getLegalActions(state, id);
-    const companies = COMPANIES.map((c) => c.id);
-    const anyCompany = () => companies[rng.int(companies.length)] ?? 'C1';
-    const lots = (max: number) => rng.int(max / 1_000 + 1) * 1_000;
-    let action: Action = { type: 'PASS' };
-    switch (legal.kind) {
-      case 'TRADE': {
-        const companyId = anyCompany();
-        const buy = new Map(Object.entries(legal.maxBuy)).get(companyId) ?? 0;
-        const sell = new Map(Object.entries(legal.maxSell)).get(companyId) ?? 0;
-        const windfall = legal.windfalls[0];
-        const pick = rng.int(4);
-        if (pick === 0 && buy > 0)
-          action = { type: 'BUY', companyId, qty: Math.max(1_000, lots(buy)) };
-        if (pick === 1 && sell > 0)
-          action = { type: 'SELL', companyId, qty: Math.max(1_000, lots(sell)) };
-        if (pick === 2 && windfall?.windfall === 'LOAN_STOCK_MATURED') {
-          action = { type: 'PLAY_LOAN_STOCK', cardId: windfall.cardId };
-        }
-        if (pick === 2 && windfall?.windfall === 'DEBENTURE') {
-          action = {
-            type: 'PLAY_DEBENTURE',
-            cardId: windfall.cardId,
-            companyId: windfall.companies[0] ?? 'C1',
-          };
-        }
-        if (pick === 2 && windfall?.windfall === 'RIGHTS_ISSUE') {
-          const option = windfall.options[0];
-          if (option) {
-            action = {
-              type: 'PLAY_RIGHTS_ISSUE',
-              cardId: windfall.cardId,
-              companyId: option.companyId,
-              qty: lots(option.maxQty),
-            };
-          }
-        }
-        break;
-      }
-      case 'RIGHTS_OFFER':
-        action = { type: 'RIGHTS_OFFER', qty: lots(legal.maxQty) };
-        break;
-      case 'PRIVILEGES': {
-        const choice = legal.choices[0];
-        if (!choice) break;
-        const cardId = choice.cardIds[rng.int(choice.cardIds.length + 1)] ?? null;
-        action = { type: 'PRIVILEGE', companyId: choice.companyId, cardId };
-        break;
-      }
-      case 'SUSPENSION':
-        action = { type: 'SUSPEND', companyId: rng.int(2) === 0 ? null : anyCompany() };
-        break;
-      case 'NONE':
-        break;
-    }
-    return applyAction(state, id, action, state.version);
-  }
-
   it('always reaches Game Over with shares conserved and nothing negative', () => {
     fc.assert(
       fc.property(
@@ -474,32 +411,17 @@ describe('whole games (random legal play)', () => {
         fc.integer({ min: 2, max: 6 }),
         fc.integer({ min: 1, max: 4 }),
         (seed, n, periods) => {
-          const created = createGame(
-            { ...DEFAULT_SETTINGS, periods },
-            [0, 1, 2, 3, 4, 5]
-              .slice(0, n)
-              .map((seat) => ({ id: `p${seat}`, seat, name: `P${seat}`, isBot: true })),
-            seed,
-          );
-          let state = done(created);
-          const rng = Rng.fromSeed(seed);
-          let settled = 0;
-          for (let step = 0; state.phase.kind !== 'GAME_OVER'; step++) {
-            if (step > 2_000) throw new Error('the game did not finish');
-            const result = randomMove(state, rng);
-            state = done(result);
-            if (result.ok)
-              settled += result.events.filter((e) => e.type === 'PRICES_SETTLED').length;
+          const game = playRandomGame(seed, n, periods, (state) => {
             for (const c of COMPANIES) {
               const held = state.players.reduce((sum, p) => sum + holdingOf(p, c.id), 0);
               expect(held + companyOf(state, c.id).bank).toBe(SHARES_PER_COMPANY);
               expect(companyOf(state, c.id).price).toBeGreaterThanOrEqual(0);
             }
             for (const p of state.players) expect(p.cash).toBeGreaterThanOrEqual(0);
-          }
-          expect(settled).toBe(periods);
-          expect(state.period).toBe(periods);
-          expect(state.phase.results).toHaveLength(n);
+          });
+          expect(game.events.filter((e) => e.type === 'PRICES_SETTLED')).toHaveLength(periods);
+          expect(game.final.period).toBe(periods);
+          expect(game.final.phase.kind === 'GAME_OVER' && game.final.phase.results).toHaveLength(n);
         },
       ),
       { numRuns: 100 },

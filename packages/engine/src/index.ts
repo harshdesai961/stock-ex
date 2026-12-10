@@ -50,6 +50,9 @@ export {
 } from './rules/roles.js';
 export { finalResults, netWorth } from './rules/scoring.js';
 export { TRADING_ROUNDS } from './rules/trading.js';
+export { replay, type LogEntry, type ReplayResult } from './replay.js';
+export { handsRevealed, projectEvents, projectForPlayer } from './view/project.js';
+export type { CompanyView, PlayerView, SeatView } from './view/types.js';
 export { LOAN_STOCK_AMOUNT, RIGHTS_PRICE, rightsEntitlement } from './rules/windfalls.js';
 export type {
   Action,
