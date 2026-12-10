@@ -148,7 +148,9 @@ step 4 of section 6.
   2. Whether or not you buy any, **every other player holding that company** then gets the same
      offer on their own holding, one at a time, clockwise from you (R1). Each may take any
      multiple of 1,000 up to their entitlement, within their cash and the shares the bank has
-     left, or decline. A timeout is a decline.
+     left, or decline. A timeout is a decline. A holder who could take nothing (1,000 shares
+     held, no cash, or the bank is out of shares) is skipped, since declining is their only
+     answer.
   3. Entitlements use holdings at the moment the card is played (R7). Total supply never goes
      above 2,00,000: if the bank runs short, the card holder is served first, then clockwise
      order.
