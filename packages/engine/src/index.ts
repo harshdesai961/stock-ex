@@ -22,7 +22,9 @@ export {
   type GameSettings,
   type HouseRules,
 } from './config/settings.js';
+export { applyAction, applyTimeout } from './core/apply.js';
 export { createGame, PLAYERS_MAX, PLAYERS_MIN } from './core/create.js';
+export { getLegalActions, waitingFor, type LegalActions, type Waiting } from './core/legal.js';
 export {
   DECK,
   HAND_SIZE,
@@ -33,7 +35,9 @@ export {
   type WindfallKind,
 } from './core/deck.js';
 export { SEED_PATTERN } from './core/rng.js';
+export { TRADING_ROUNDS } from './rules/trading.js';
 export type {
+  Action,
   CompanyState,
   EngineError,
   EngineErrorCode,
@@ -41,6 +45,8 @@ export type {
   EngineResult,
   GameState,
   Phase,
+  TradingClosedPhase,
+  TradingPhase,
   PlayerId,
   PlayerSetup,
   PlayerState,
