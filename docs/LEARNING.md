@@ -77,3 +77,33 @@ Better Auth brings `kysely`, an optional peer of drizzle-orm, so pnpm made a sec
 ### Turnstile and the CSP
 Turnstile's script is added by a trusted script, which `'strict-dynamic'` allows, so the only CSP change is `frame-src https://challenges.cloudflare.com` for its iframe. Turnstile also checks the device clock: a PC whose clock is hours off sees "Incorrect device time".
 → `apps/web/proxy.ts`
+
+## Milestone 1: the game engine, bots and simulator
+
+### A pure, deterministic engine
+The engine never reads a clock, the network or `Math.random`; ESLint blocks them. Given the same seed, settings, players and moves, it always gives the same result, so tests can replay whole games and the server can rebuild a room after a restart.
+→ `packages/engine/eslint.config.js`, `packages/config/eslint` (`engine()`)
+
+### Seeded randomness
+The server makes a 128-bit seed with `node:crypto`. The engine turns it into an sfc32 generator (about 30 lines, no dependency) and shuffles with Fisher–Yates, using rejection sampling so every order is equally likely. The seed is revealed at Game Over, so players can check the deals.
+→ `packages/engine/src/core/rng.ts`
+
+### All or nothing, with a version number
+`applyAction` returns a new state and its events, or an error and leaves the old state untouched. Each action names the state version it was made against, so a double click or a timer that fires after the player moved is refused instead of applied twice.
+→ `packages/engine/src/core/apply.ts`
+
+### Integer money
+Rupees and shares are integers. Currency percentages use integer arithmetic (`floor((cash × % + 2,50,000) / 5,00,000) × 5,000` for "round to ₹5,000, halves up"), so no floating-point error can creep in.
+→ `currencyAmount` in `packages/engine/src/rules/resolution.ts`
+
+### The projection is the anti-cheat boundary
+`projectForPlayer` is the only way state leaves the engine. It copies fields in one by one (an allowlist), so a secret added to the state later stays hidden by default. A property test plays random games and searches every view, for every player, for hidden card ids, the generator state and an early seed. Breaking the projection on purpose makes it fail on the first game.
+→ `packages/engine/src/view/project.ts`, `project.test.ts`
+
+### Property-based tests
+fast-check runs the same check over hundreds of random seeds and games. When one fails, it shrinks the input to the smallest failing case. Shares are always conserved, nothing goes negative, replays match the live game, and refused moves change nothing.
+→ `packages/engine/src/**/*.test.ts`, `src/testing/random-play.ts`
+
+### Bots that see only what a player sees
+Every bot is a function of its own `PlayerView` and its own seeded generator. Medium buys what its cards favour. Hard also counts cards (each company's cards sum to zero), aims for Chairman and Director, weighs the currency cards and uses Share Suspended against the leader. Over 1,000 simulated games Hard finished ahead of Easy in 74.5% of pairings (the target was over 60%). The M6 LLM bot will implement the same contract.
+→ `packages/engine/src/bots/`, `pnpm sim -- --games 1000`
