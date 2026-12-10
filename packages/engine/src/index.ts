@@ -24,7 +24,13 @@ export {
 } from './config/settings.js';
 export { applyAction, applyTimeout } from './core/apply.js';
 export { createGame, PLAYERS_MAX, PLAYERS_MIN } from './core/create.js';
-export { getLegalActions, waitingFor, type LegalActions, type Waiting } from './core/legal.js';
+export {
+  getLegalActions,
+  waitingFor,
+  type LegalActions,
+  type PlayableWindfall,
+  type Waiting,
+} from './core/legal.js';
 export {
   DECK,
   HAND_SIZE,
@@ -36,6 +42,7 @@ export {
 } from './core/deck.js';
 export { SEED_PATTERN } from './core/rng.js';
 export { TRADING_ROUNDS } from './rules/trading.js';
+export { LOAN_STOCK_AMOUNT, RIGHTS_PRICE, rightsEntitlement } from './rules/windfalls.js';
 export type {
   Action,
   CompanyState,
@@ -50,4 +57,6 @@ export type {
   PlayerId,
   PlayerSetup,
   PlayerState,
+  RightsIssueOffersPhase,
+  RightsOffer,
 } from './core/types.js';
