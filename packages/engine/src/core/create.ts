@@ -1,31 +1,15 @@
 // createGame: checks the setup, draws the first starting player and deals period 1.
 
-import {
-  COMPANIES,
-  SHARES_PER_COMPANY,
-  type CompanyConfig,
-  type CompanyId,
-} from '../config/companies.js';
+import { SHARES_PER_COMPANY } from '../config/companies.js';
 import { settingsProblem, type GameSettings } from '../config/settings.js';
 import { dealPeriod } from './period.js';
 import { Rng, SEED_PATTERN } from './rng.js';
-import type {
-  CompanyState,
-  EngineError,
-  EngineResult,
-  GameState,
-  PlayerSetup,
-  PlayerState,
-} from './types.js';
+import { fail, perCompany } from './state.js';
+import type { CompanyState, EngineResult, GameState, PlayerSetup, PlayerState } from './types.js';
 
 export const PLAYERS_MIN = 2;
 export const PLAYERS_MAX = 6;
 const SEAT_MAX = 5;
-
-/** Builds a record with one entry per company, in config order. */
-export function perCompany<T>(value: (company: CompanyConfig) => T): Record<CompanyId, T> {
-  return Object.fromEntries(COMPANIES.map((c) => [c.id, value(c)])) as Record<CompanyId, T>;
-}
 
 function playersProblem(players: readonly PlayerSetup[]): string | null {
   if (players.length < PLAYERS_MIN || players.length > PLAYERS_MAX) {
@@ -44,11 +28,6 @@ function playersProblem(players: readonly PlayerSetup[]): string | null {
     return 'Two players share a seat.';
   return null;
 }
-
-const fail = (code: EngineError['code'], message: string): EngineResult => ({
-  ok: false,
-  error: { code, message },
-});
 
 export function createGame(
   settings: GameSettings,

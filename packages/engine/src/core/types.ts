@@ -52,8 +52,22 @@ export interface TradingPhase {
   readonly turnsTaken: number;
 }
 
+/**
+ * Trading is over and the period waits for end-of-period resolution, which arrives in PR 5 and
+ * replaces this phase. Nothing can act in it.
+ */
+export interface TradingClosedPhase {
+  readonly kind: 'TRADING_CLOSED';
+}
+
 /** Later pull requests add the decision phases and GAME_OVER to this union. */
-export type Phase = TradingPhase;
+export type Phase = TradingPhase | TradingClosedPhase;
+
+/** What a player asks to do. The server validates the shape with Zod; the engine checks again. */
+export type Action =
+  | { readonly type: 'BUY'; readonly companyId: CompanyId; readonly qty: number }
+  | { readonly type: 'SELL'; readonly companyId: CompanyId; readonly qty: number }
+  | { readonly type: 'PASS' };
 
 export interface GameState {
   /** stateVersion: +1 on every accepted change. Actions name the version they target. */
@@ -87,9 +101,38 @@ export type EngineEvent =
       readonly startSeat: number;
       /** Private: the projection shows each player only their own entry. */
       readonly hands: Readonly<Record<PlayerId, readonly CardId[]>>;
-    };
+    }
+  | {
+      readonly type: 'TRADE';
+      readonly playerId: PlayerId;
+      readonly side: 'BUY' | 'SELL';
+      readonly companyId: CompanyId;
+      readonly qty: number;
+      /** Price per share. */
+      readonly price: number;
+      /** qty × price, paid or received. */
+      readonly total: number;
+    }
+  | { readonly type: 'PASSED'; readonly playerId: PlayerId; readonly timedOut: boolean }
+  | { readonly type: 'TRADING_CLOSED'; readonly period: number };
 
-export type EngineErrorCode = 'BAD_SETTINGS' | 'BAD_PLAYERS' | 'BAD_SEED';
+export type EngineErrorCode =
+  // createGame
+  | 'BAD_SETTINGS'
+  | 'BAD_PLAYERS'
+  | 'BAD_SEED'
+  // applyAction and applyTimeout
+  | 'STALE_VERSION'
+  | 'UNKNOWN_PLAYER'
+  | 'WRONG_PHASE'
+  | 'NOT_YOUR_TURN'
+  | 'BAD_ACTION'
+  | 'BAD_QUANTITY'
+  | 'INSOLVENT'
+  | 'NOT_ENOUGH_CASH'
+  | 'BANK_SHORT'
+  | 'NOT_ENOUGH_SHARES'
+  | 'NOTHING_PENDING';
 
 export interface EngineError {
   readonly code: EngineErrorCode;
