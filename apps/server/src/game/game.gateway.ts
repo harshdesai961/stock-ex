@@ -2,21 +2,34 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { Inject, Logger, type OnApplicationShutdown } from '@nestjs/common';
 import { SubscribeMessage, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
 import { createGame, PLAYERS_MIN, type EngineEvent } from '@stock-ex/engine';
-import { roomEmptySchema, type Ack } from '@stock-ex/shared';
+import {
+  gameActionSchema,
+  gameDecisionSchema,
+  roomEmptySchema,
+  type Ack,
+  type GameMoveResult,
+} from '@stock-ex/shared';
+import { guarded } from '../realtime/guard.js';
 import { InFlight } from '../realtime/in-flight.js';
 import { badRequest, type GameServer, type GameSocket } from '../realtime/socket.gateway.js';
 import { BAD_PAYLOAD, failure, NOT_IN_ROOM, parse, roomChannel } from '../rooms/room.gateway.js';
 import * as rules from '../rooms/room-rules.js';
 import { RoomStore } from '../rooms/room-store.js';
 import { KeyedQueue } from '../store/keyed-queue.js';
+import { applyMove, type Move, type MoveOutcome } from './game-rules.js';
 import { GameStore, type GameSnapshot } from './game-store.js';
-import { eventsFor, stateFor } from './game-views.js';
+import { eventsFor, stateFor, viewerChannel } from './game-views.js';
 import { GAME_TIMING, type GameTiming } from './timing.js';
 
+const NO_GAME: Ack<never> = {
+  ok: false,
+  error: { code: 'conflict', message: 'No game is running in this room.' },
+};
+
 /**
- * Starting a game (docs/GAME_SERVER_PLAN.md 5.1): the host's countdown, creating the game when
- * it runs out, and sending every socket its own view. The countdown is an in-process timer for
- * now; BullMQ jobs replace it, with restart recovery, in M2 PR 5.
+ * Running a game (docs/GAME_SERVER_PLAN.md 5.1 to 5.3): the host's countdown, creating the game
+ * when it runs out, players' moves, and sending every socket its own view. The countdown is an
+ * in-process timer for now; BullMQ jobs replace it, with restart recovery, in M2 PR 5.
  */
 @WebSocketGateway()
 export class GameGateway implements OnApplicationShutdown {
@@ -33,7 +46,11 @@ export class GameGateway implements OnApplicationShutdown {
   ) {}
 
   @SubscribeMessage('room:start')
-  async start(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
+  start(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
+    return guarded(this.logger, 'room:start', () => this.startCountdown(socket, payload));
+  }
+
+  private async startCountdown(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
     if (!parse(roomEmptySchema, payload)) return badRequest(BAD_PAYLOAD);
     const code = socket.data.roomCode;
     if (!code) return NOT_IN_ROOM;
@@ -55,7 +72,11 @@ export class GameGateway implements OnApplicationShutdown {
   }
 
   @SubscribeMessage('room:cancelStart')
-  async cancelStart(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
+  cancelStart(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
+    return guarded(this.logger, 'room:cancelStart', () => this.stopCountdown(socket, payload));
+  }
+
+  private async stopCountdown(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
     if (!parse(roomEmptySchema, payload)) return badRequest(BAD_PAYLOAD);
     const code = socket.data.roomCode;
     if (!code) return NOT_IN_ROOM;
@@ -68,6 +89,46 @@ export class GameGateway implements OnApplicationShutdown {
     this.countdowns.delete(code);
     this.broadcastRoom(outcome.room);
     return { ok: true, data: null };
+  }
+
+  /** A trading turn: buy, sell, pass or play a windfall. */
+  @SubscribeMessage('game:action')
+  action(socket: GameSocket, payload: unknown): Promise<Ack<GameMoveResult>> {
+    return guarded(this.logger, 'game:action', () => {
+      const input = parse(gameActionSchema, payload);
+      return input ? this.move(socket, input) : Promise.resolve(badRequest(BAD_PAYLOAD));
+    });
+  }
+
+  /** A rights offer answer, a Chairman/Director withdrawal, or Share Suspended. */
+  @SubscribeMessage('game:decision')
+  decision(socket: GameSocket, payload: unknown): Promise<Ack<GameMoveResult>> {
+    return guarded(this.logger, 'game:decision', () => {
+      const input = parse(gameDecisionSchema, payload);
+      return input ? this.move(socket, input) : Promise.resolve(badRequest(BAD_PAYLOAD));
+    });
+  }
+
+  /**
+   * In the room's queue: who is moving comes from the socket's identity and seat, the engine
+   * applies the move, the snapshot is saved (compare-and-set), then everyone gets their view.
+   */
+  private move(socket: GameSocket, move: Move): Promise<Ack<GameMoveResult>> {
+    const code = socket.data.roomCode;
+    if (!code) return Promise.resolve(NOT_IN_ROOM);
+    return this.queue.run(code, async () => {
+      const room = await this.rooms.get(code);
+      if (room?.status !== 'playing') return NO_GAME;
+      const memberId = rules.viewerOf(room, socket.data.identity.id);
+      const saved = await this.games.store.change<MoveOutcome & { ok: true }>(code, (snapshot) => {
+        const outcome = applyMove(snapshot, memberId, move);
+        return outcome.ok ? { ok: true, value: outcome.snapshot, result: outcome } : outcome;
+      });
+      if (!saved.ok) return { ok: false, error: saved.error };
+      const { snapshot, events, fromVersion, reply, resend } = saved.result;
+      if (!resend) this.publish(room, snapshot, events, fromVersion);
+      return { ok: true, data: reply };
+    });
   }
 
   /**
@@ -89,7 +150,7 @@ export class GameGateway implements OnApplicationShutdown {
           this.logger.error({ code, error: created.error.code }, 'createGame refused the room');
         }
         const snapshot: GameSnapshot | null = created?.ok
-          ? { gameId: randomUUID(), state: created.state, log: [] }
+          ? { gameId: randomUUID(), state: created.state, log: [], recent: [] }
           : null;
         if (snapshot) await this.games.store.put(code, snapshot);
 
@@ -105,7 +166,7 @@ export class GameGateway implements OnApplicationShutdown {
         });
         if (outcome.ok && outcome.room) {
           this.broadcastRoom(outcome.room);
-          if (snapshot && created?.ok) await this.publish(outcome.room, snapshot, created.events);
+          if (snapshot && created?.ok) this.publish(outcome.room, snapshot, created.events);
           return;
         }
         if (snapshot) await this.games.store.delete(code);
@@ -119,18 +180,22 @@ export class GameGateway implements OnApplicationShutdown {
     this.server.to(roomChannel(room.code)).emit('room:state', rules.view(room));
   }
 
-  /** Sends every socket in the room, on every server, its own view and events. */
-  private async publish(
+  /**
+   * Sends each viewer (every seat, and the spectators) its own view and events, through its
+   * viewer channel, on every server. One projection per viewer, not per socket, and no
+   * round trip to the other servers (`fetchSockets` would wait on a server that has gone).
+   */
+  private publish(
     room: rules.RoomState,
     snapshot: GameSnapshot,
     events: readonly EngineEvent[],
     fromVersion: number | null = null,
   ) {
-    const sockets = await this.server.in(roomChannel(room.code)).fetchSockets();
-    for (const s of sockets) {
-      const id = s.data.identity.id;
-      s.emit('game:state', stateFor(snapshot, room, id));
-      s.emit('game:events', eventsFor(events, fromVersion, snapshot, room, id));
+    const viewers = [...snapshot.state.players.map((p) => p.id), null];
+    for (const viewer of viewers) {
+      const to = this.server.to(viewerChannel(room.code, viewer));
+      to.emit('game:state', stateFor(snapshot, viewer));
+      to.emit('game:events', eventsFor(events, fromVersion, snapshot, viewer));
     }
   }
 
