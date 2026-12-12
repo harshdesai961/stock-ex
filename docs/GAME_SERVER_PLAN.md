@@ -86,7 +86,8 @@ rematch.
 | `control` | Per seat: `human`, `bot` (a bot member) or `afk` (Medium bot playing for a human) |
 | `idleStreak` | Timeouts in a row per human seat (G4) |
 | `botRng` | Each bot seat's `RngState`, so bot choices replay exactly |
-| `deadline` | When the current wait ends (epoch ms) and its kind, for `game:timer` and restart recovery |
+| `timer` | The current wait: kind, players, deadline (epoch ms) and length, for clients and restart recovery |
+| `clock` | Turn, decision and bot-delay times, fixed when the game starts |
 | `recentActions` | The last 200 `actionId`s with their replies, for idempotency |
 
 A five-period, six-player game is a few hundred log entries, well within one Redis value.
@@ -140,9 +141,12 @@ Each socket joins one **viewer channel** when it enters a room: `game:<code>:<me
 own seat, or `game:<code>:watch` for spectators. The server picks it from the socket's verified
 identity and seat, never from a payload. Each viewer (every seat, plus the spectators) is sent:
 
-- `game:state`: `projectForPlayer(state, memberId or null)` plus the clock;
-- `game:events`: `projectEvents(events, memberId or null)` with the version range, for animations;
-- `game:timer`: `{ kind, playerIds, deadline, totalSeconds }`, mapped to the table's `TurnClock`.
+- `game:state`: `projectForPlayer(state, memberId or null)` plus the timer,
+  `{ kind, playerIds, deadline, totalSeconds }` or null, mapped to the table's `TurnClock`;
+- `game:events`: `projectEvents(events, memberId or null)` with the version range, for animations.
+
+(The plan first had a separate `game:timer` event. The timer changes exactly when the state does,
+so M2 PR 5 sends it inside `game:state`: one message, and a rejoin gets it for free.)
 
 Emitting to a channel goes through the Redis adapter without asking the other servers anything.
 (The first version used `fetchSockets()`, which waits for every server on the Redis to answer:
@@ -150,10 +154,13 @@ one server going away stalled broadcasts for 5 seconds and then failed them. Cha
 
 ### 5.4 Timers and bots (BullMQ)
 
-There is one queue, `game`, with Zod-checked job payloads `{ code, version, kind, playerId? }`:
+There is one queue, `game` (ADR-0012), with Zod-checked job payloads
+(`packages/shared/src/jobs.ts`):
 
 - **`timeout`:** scheduled after every accepted change, for the new wait. The job id
-  `code:version:timeout` stops duplicates. When it fires, the server calls
+  `code.version.timeout` stops duplicates (BullMQ ids can't contain `:`). All Chairmen share one
+  20-second window, then all Directors (R3), so a privilege step keeps its deadline while its
+  members decide. When it fires, the server calls
   `applyTimeout(state, version)` in the room queue; a stale job is refused by the engine and
   ignored. Each timeout also counts towards that player's idle streak (G4).
 - **`bot`:** for each waiting seat controlled by `bot` or `afk`, delayed 1 to 2.5 seconds (G6).
@@ -162,9 +169,11 @@ There is one queue, `game`, with Zod-checked job payloads `{ code, version, kind
   engine checks bots too. If a bot move is refused (a bug), the server logs it and lets the timer
   default apply.
 - **`countdown`** (G5) and **`afk`** (section 5.5).
-- **Restart recovery:** on boot, the server looks at each live snapshot. If its deadline has no
-  matching job, it reschedules one; if the deadline has already passed, it fires the job
-  straight away.
+- **Restart recovery:** jobs live in Redis, so a restart loses none. A crash between saving a
+  change and adding its jobs could, so on boot the server re-adds the jobs for every live game
+  and countdown. The fixed job ids make that safe; a deadline already past fires straight away.
+- **Timings** come from the starting server's `GAME_TIMING` (tests inject a short clock) and are
+  stored in the snapshot, so every server runs the same clock for that game.
 
 The worker runs inside the game server. The M6 AI worker uses its own queue.
 
@@ -210,9 +219,8 @@ These are spec section 6's event names, which the server doesn't handle yet.
 | | `game:action` | `{ actionId, version, action }`, where `action` is BUY, SELL, PASS or a windfall |
 | | `game:decision` | `{ actionId, version, action }`, where `action` is RIGHTS_OFFER, PRIVILEGE or SUSPEND |
 | | `game:takeBackControl` | `{}` |
-| Server → client | `game:state` | Own `PlayerView` plus control badges |
+| Server → client | `game:state` | Own `PlayerView`, the timer `{ kind, playerIds, deadline, totalSeconds }` or null, plus control badges |
 | | `game:events` | `{ fromVersion, toVersion, events }` |
-| | `game:timer` | `{ kind, playerIds, deadline, totalSeconds }` |
 
 Every client event answers with an acknowledgement or a typed error. Game errors carry the
 engine's code. Game events count towards the existing per-socket and per-user rate limits;

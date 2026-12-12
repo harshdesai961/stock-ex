@@ -15,7 +15,16 @@ export function viewerChannel(code: string, viewer: string | null): string {
 }
 
 export function stateFor(snapshot: GameSnapshot, viewer: string | null): GameStateMessage {
-  return { view: projectForPlayer(snapshot.state, viewer) };
+  const { timer } = snapshot;
+  return {
+    view: projectForPlayer(snapshot.state, viewer),
+    timer: timer && {
+      kind: timer.kind,
+      playerIds: timer.playerIds,
+      deadline: timer.deadline,
+      totalSeconds: timer.totalMs / 1000,
+    },
+  };
 }
 
 export function eventsFor(

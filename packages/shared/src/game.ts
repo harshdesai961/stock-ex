@@ -4,15 +4,27 @@ import {
   type EngineErrorCode,
   type EngineEvent,
   type PlayerView,
+  type Waiting,
 } from '@stock-ex/engine';
 import { z } from 'zod';
 
 // Game contracts (spec 6), sent per socket. Every payload is built by the engine's projection
 // for that socket's viewer, so no hand, seed or generator state of anyone else ever rides here.
 
+/** Whose move the game is waiting on, and until when (server clock). Clients only display it. */
+export interface GameTimerView {
+  kind: NonNullable<Waiting>['kind'];
+  playerIds: string[];
+  /** Epoch ms on the server; line it up with `presence:ping`'s serverTime. */
+  deadline: number;
+  totalSeconds: number;
+}
+
 /** `game:state`: your own view of the game (spectators get the view with every hand hidden). */
 export interface GameStateMessage {
   view: PlayerView;
+  /** Null when nobody is waited on (Game Over). */
+  timer: GameTimerView | null;
 }
 
 /**

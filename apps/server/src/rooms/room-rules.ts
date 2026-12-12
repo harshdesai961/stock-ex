@@ -377,6 +377,12 @@ export function gameSetup(room: RoomState): { settings: GameSettings; players: P
   };
 }
 
+/** The level of the bot in seat `memberId`, or null if that seat isn't a bot. */
+export function botLevelOf(room: RoomState, memberId: string): BotLevel | null {
+  const member = room.members.find((m) => m.memberId === memberId);
+  return member?.kind === 'bot' ? (member.botLevel ?? null) : null;
+}
+
 /** Whose view of the game a socket gets: its seated member's id, or null to watch. */
 export function viewerOf(room: RoomState, identityId: string): string | null {
   const member = findByIdentity(room, identityId);

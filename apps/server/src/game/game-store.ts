@@ -1,5 +1,5 @@
 import { Inject, Injectable, type OnApplicationShutdown } from '@nestjs/common';
-import type { GameState, LogEntry } from '@stock-ex/engine';
+import type { GameState, LogEntry, RngState, Waiting } from '@stock-ex/engine';
 import { Redis } from 'ioredis';
 import { SERVER_ENV, type ServerEnv } from '../config/env.js';
 import { KeyedStore } from '../store/keyed-store.js';
@@ -12,10 +12,34 @@ export interface RecentMove {
   version: number;
 }
 
+/** The game's timings, fixed when it starts, so every server runs the same clock. */
+export interface GameClock {
+  turnMs: number;
+  decisionMs: number;
+  /** A bot moves a random time in this range after its turn starts (G6). */
+  botMinMs: number;
+  botMaxMs: number;
+}
+
+/** The current wait and when it ends. */
+export interface GameTimer {
+  kind: NonNullable<Waiting>['kind'];
+  playerIds: string[];
+  /** Epoch ms. */
+  deadline: number;
+  totalMs: number;
+}
+
+/** A bot seat's generator, saved after every move so its choices replay exactly. */
+export interface BotSeat {
+  memberId: string;
+  rng: RngState;
+}
+
 /**
  * Everything the server keeps about a running game (docs/GAME_SERVER_PLAN.md 4.2). Secret: only
- * `projectForPlayer` views of `state` ever leave the server. Timers, bot generators and seat
- * control join this in later M2 PRs.
+ * `projectForPlayer` views of `state` ever leave the server. Seat control (AFK) joins this
+ * in M2 PR 6.
  */
 export interface GameSnapshot {
   /** Random id, for logs and (M4) the database. */
@@ -25,6 +49,10 @@ export interface GameSnapshot {
   log: LogEntry[];
   /** The last RECENT_MOVES accepted moves, oldest first. */
   recent: RecentMove[];
+  clock: GameClock;
+  /** Null once nobody is waited on (Game Over). */
+  timer: GameTimer | null;
+  bots: BotSeat[];
 }
 
 /** Game snapshots in Redis at `stockex:game:<room code>`, with the room's TTL. */
