@@ -1,6 +1,13 @@
 import { z } from 'zod';
 import { chatReportSchema, chatSendSchema, type ChatMessage } from './chat.js';
-import type { GameEventsMessage, GameStateMessage } from './game.js';
+import {
+  gameActionSchema,
+  gameDecisionSchema,
+  type GameErrorCode,
+  type GameEventsMessage,
+  type GameMoveResult,
+  type GameStateMessage,
+} from './game.js';
 import {
   roomAddBotSchema,
   roomCreateSchema,
@@ -45,6 +52,8 @@ export interface SocketError {
   code: SocketErrorCode;
   /** Plain-language text that is safe to show to the player. */
   message: string;
+  /** For a refused game move: the engine's reason (`NOT_YOUR_TURN`, `STALE_VERSION`, …). */
+  engineCode?: GameErrorCode;
 }
 
 /** Every acknowledgement: either the result or a typed error, never a thrown exception. */
@@ -70,6 +79,8 @@ export const clientEvents = {
   'room:removeBot': roomRemoveBotSchema,
   'room:start': roomEmptySchema,
   'room:cancelStart': roomEmptySchema,
+  'game:action': gameActionSchema,
+  'game:decision': gameDecisionSchema,
   'chat:send': chatSendSchema,
   'chat:report': chatReportSchema,
 } as const;
@@ -108,6 +119,8 @@ export interface ClientToServerEvents {
   'room:removeBot': Handler<'room:removeBot', null>;
   'room:start': Handler<'room:start', null>;
   'room:cancelStart': Handler<'room:cancelStart', null>;
+  'game:action': Handler<'game:action', GameMoveResult>;
+  'game:decision': Handler<'game:decision', GameMoveResult>;
   'chat:send': Handler<'chat:send', ChatMessage>;
   'chat:report': Handler<'chat:report', null>;
 }

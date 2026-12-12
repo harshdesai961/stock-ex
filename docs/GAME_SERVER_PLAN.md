@@ -136,14 +136,17 @@ M4. M2 already keeps everything that M4 needs to write: settings, players, seed,
 
 ### 5.3 Broadcasting
 
-`io.in(code).fetchSockets()` lists every socket in the room on every instance (Redis adapter),
-each with its verified identity. Each one is sent:
+Each socket joins one **viewer channel** when it enters a room: `game:<code>:<memberId>` for its
+own seat, or `game:<code>:watch` for spectators. The server picks it from the socket's verified
+identity and seat, never from a payload. Each viewer (every seat, plus the spectators) is sent:
 
 - `game:state`: `projectForPlayer(state, memberId or null)` plus the clock;
 - `game:events`: `projectEvents(events, memberId or null)` with the version range, for animations;
 - `game:timer`: `{ kind, playerIds, deadline, totalSeconds }`, mapped to the table's `TurnClock`.
 
-A room has at most 6 players and 10 spectators, so one message per socket is cheap.
+Emitting to a channel goes through the Redis adapter without asking the other servers anything.
+(The first version used `fetchSockets()`, which waits for every server on the Redis to answer:
+one server going away stalled broadcasts for 5 seconds and then failed them. Changed in M2 PR 4.)
 
 ### 5.4 Timers and bots (BullMQ)
 

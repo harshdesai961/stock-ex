@@ -26,6 +26,8 @@ export interface SocketData {
   identity: SocketIdentity;
   /** The room this socket is in, if any. One room per socket. */
   roomCode?: string | undefined;
+  /** The game channel for this socket's seat (or for watching) in that room. */
+  viewerChannel?: string | undefined;
 }
 
 export type GameServer = Server<ClientToServerEvents, ServerToClientEvents, never, SocketData>;

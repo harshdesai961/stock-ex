@@ -11,7 +11,19 @@ export {
   chatSendSchema,
   type ChatMessage,
 } from './chat.js';
-export { type GameEventsMessage, type GameStateMessage } from './game.js';
+export {
+  actionIdSchema,
+  decisionActionSchema,
+  gameActionSchema,
+  gameDecisionSchema,
+  tradingActionSchema,
+  type GameAction,
+  type GameDecision,
+  type GameErrorCode,
+  type GameEventsMessage,
+  type GameMoveResult,
+  type GameStateMessage,
+} from './game.js';
 export {
   BOT_NAMES,
   COUNTDOWN_SECONDS,

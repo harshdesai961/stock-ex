@@ -1,29 +1,28 @@
 import { projectEvents, projectForPlayer, type EngineEvent } from '@stock-ex/engine';
 import type { GameEventsMessage, GameStateMessage } from '@stock-ex/shared';
-import { viewerOf, type RoomState } from '../rooms/room-rules.js';
 import type { GameSnapshot } from './game-store.js';
 
-// The only way game state leaves the server (CLAUDE.md): each socket's own projection, chosen
-// from its verified identity. Seated players see their own hand; everyone else watches.
+// The only way game state leaves the server (CLAUDE.md): one projection per viewer. A viewer is
+// a seated member id, or null to watch; it is chosen from the socket's verified identity.
 
-export function stateFor(
-  snapshot: GameSnapshot,
-  room: RoomState,
-  identityId: string,
-): GameStateMessage {
-  return { view: projectForPlayer(snapshot.state, viewerOf(room, identityId)) };
+/**
+ * The Socket.IO room for one viewer of a game. Each socket joins exactly one (RoomGateway
+ * picks it from its seat), so a broadcast to it reaches that viewer's tabs on every server
+ * without asking the other servers for their socket lists.
+ */
+export function viewerChannel(code: string, viewer: string | null): string {
+  return viewer === null ? `game:${code}:watch` : `game:${code}:${viewer}`;
+}
+
+export function stateFor(snapshot: GameSnapshot, viewer: string | null): GameStateMessage {
+  return { view: projectForPlayer(snapshot.state, viewer) };
 }
 
 export function eventsFor(
   events: readonly EngineEvent[],
   fromVersion: number | null,
   snapshot: GameSnapshot,
-  room: RoomState,
-  identityId: string,
+  viewer: string | null,
 ): GameEventsMessage {
-  return {
-    fromVersion,
-    toVersion: snapshot.state.version,
-    events: projectEvents(events, viewerOf(room, identityId)),
-  };
+  return { fromVersion, toVersion: snapshot.state.version, events: projectEvents(events, viewer) };
 }

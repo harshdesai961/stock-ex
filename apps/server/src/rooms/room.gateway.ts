@@ -19,7 +19,7 @@ import {
   type RoomJoined,
 } from '@stock-ex/shared';
 import { GameStore } from '../game/game-store.js';
-import { stateFor } from '../game/game-views.js';
+import { stateFor, viewerChannel } from '../game/game-views.js';
 import { InFlight } from '../realtime/in-flight.js';
 import { LIMITS, RateLimitService } from '../realtime/rate-limit.js';
 import { badRequest, type GameServer, type GameSocket } from '../realtime/socket.gateway.js';
@@ -200,13 +200,21 @@ export class RoomGateway implements OnGatewayDisconnect<GameSocket> {
   private async enter(socket: GameSocket, room: rules.RoomState): Promise<Ack<RoomJoined>> {
     await socket.join(roomChannel(room.code));
     socket.data.roomCode = room.code;
+    // The game channel follows the seat: a player's own, or the spectators'.
+    const viewer = rules.viewerOf(room, socket.data.identity.id);
+    const channel = viewerChannel(room.code, viewer);
+    if (socket.data.viewerChannel && socket.data.viewerChannel !== channel) {
+      await socket.leave(socket.data.viewerChannel);
+    }
+    await socket.join(channel);
+    socket.data.viewerChannel = channel;
     this.broadcast(room.code, room);
     const joined = rules.joinedAs(room, socket.data.identity.id);
     if (!joined) return NOT_IN_ROOM;
     // Rejoining or refreshing mid-game: the game picks up where it is.
     if (room.status === 'playing' || room.status === 'finished') {
       const snapshot = await this.games.get(room.code);
-      if (snapshot) socket.emit('game:state', stateFor(snapshot, room, socket.data.identity.id));
+      if (snapshot) socket.emit('game:state', stateFor(snapshot, viewer));
     }
     return { ok: true, data: { ...joined, chat: await this.chat.history(room.code) } };
   }
@@ -216,6 +224,8 @@ export class RoomGateway implements OnGatewayDisconnect<GameSocket> {
     if (!code) return;
     socket.data.roomCode = undefined;
     await socket.leave(roomChannel(code));
+    if (socket.data.viewerChannel) await socket.leave(socket.data.viewerChannel);
+    socket.data.viewerChannel = undefined;
     const outcome = await this.store.update(code, (room) =>
       rules.leave(room, socket.data.identity.id),
     );
@@ -228,6 +238,7 @@ export class RoomGateway implements OnGatewayDisconnect<GameSocket> {
     for (const s of sockets.filter((s) => s.data.identity.id === identityId)) {
       s.emit('room:removed', { reason: 'kicked' });
       s.leave(roomChannel(code));
+      if (s.data.viewerChannel) s.leave(s.data.viewerChannel);
       s.data.roomCode = undefined;
     }
   }
