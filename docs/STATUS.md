@@ -3,7 +3,7 @@
 The shared picture of where stock-ex stands: every milestone from `docs/PROJECT_SPEC.md` §16, what
 is built, how, with what, and where to find it.
 
-**Last updated:** 2026-12-12, after PR #39.
+**Last updated:** 2026-12-12, M2 game-server plan.
 
 **Keeping it current (both developers):** every pull request that finishes or starts a piece of a
 milestone updates this file in the same PR:
@@ -20,8 +20,8 @@ milestone updates this file in the same PR:
 | Milestone | Status | Progress | Main PRs |
 |---|---|---|---|
 | M0 Secure scaffold | ✅ Done | All items except the branch ruleset (owner action) | initial commit, #13 |
-| M1 Engine, bots, simulator | 🟡 Final PR in review | Engine, projection and replay merged; bots and simulator in #40 | #33–#37, #39, #40 |
-| M2 Game server | 🟡 Partly done | Sockets, rooms, chat and rate limits done; games not yet run on the server | #15, #17, #19, #23 |
+| M1 Engine, bots, simulator | ✅ Done | Engine, projection, replay, bots and simulator merged; done-when met | #33–#37, #39, #40 |
+| M2 Game server | 🟡 Partly done | Sockets, rooms, chat and rate limits done; game half planned in `docs/GAME_SERVER_PLAN.md` | #15, #17, #19, #23 |
 | M3 Playable web app + staging | 🟡 Partly done | Landing, lobby and table screens built on sample data; not wired to real games | #5, #20, #31 |
 | M4 Accounts, privacy, persistence | 🟡 First slice | Sign-in, Google, 18+, Turnstile, email verification; no history, export or delete yet | #10, #12 |
 | M5 Polish | ⏳ Head start | Theme, lobby themes, sounds and How to Play exist from earlier PRs | #5, #10, #31 |
@@ -30,15 +30,19 @@ milestone updates this file in the same PR:
 
 ## Current focus
 
-1. **Review and merge #40** (bots and simulator). That closes M1.
-2. **Plan M2's game half** in `docs/GAME_SERVER_PLAN.md`: start a game, game sockets, timers,
-   bots via BullMQ, reconnection, rematch, replay log. Rule questions go to the developers first.
+1. **Merge the M2 plan** (`docs/GAME_SERVER_PLAN.md`, approved 2026-12-12). Decisions G1 to G4
+   were confirmed on 2026-12-12:
+   - host-picked turn timer (default 45 s) and 20-second decisions;
+   - timers keep running during a disconnect;
+   - a Medium bot plays for anyone who leaves;
+   - 3 timeouts in a row also hand the seat to the AFK bot.
+2. **Then M2 plan PR 2:** game settings and bots in the lobby.
 
 ## Open pull requests and branches
 
 | What | Where | State |
 |---|---|---|
-| #40 Engine PR 7: bots and simulator | `feat/engine-bots` | In review |
+| M2 plan | `docs/game-server-plan` | In review |
 
 ---
 
@@ -65,10 +69,10 @@ blocked.
 
 ---
 
-## M1: Engine, heuristic bots, simulator 🟡
+## M1: Engine, heuristic bots, simulator ✅
 
 **Done when** (spec): all engine and property tests pass, 1,000 simulated 6-player games finish
-without errors, and Hard beats Easy in more than 60% of games. **Met in #40:** 1,000
+without errors, and Hard beats Easy in more than 60% of games. **Met in #40, 2026-12-12:** 1,000
 games, 0 errors, Hard ahead of Easy in 74.5% of 4,000 pairings, 115 tests.
 
 **How it's built:** pure TypeScript. No I/O, clock, `Math.random` or `process` (ESLint enforces
@@ -89,9 +93,9 @@ Rulings R1–R11: `docs/rules/rules.md`.
 | Projection (anti-cheat) | ✅ | `projectForPlayer`: allowlisted plain-JSON `PlayerView` with own hand, card counts, legal actions; `projectEvents` hides other hands | `src/view/project.ts`, `src/view/types.ts` | #39 |
 | Replay | ✅ | `replay(settings, players, seed, log)` rebuilds a game; stops at a refused entry | `src/replay.ts` | #39 |
 | Property tests | ✅ | fast-check: shares conserved, nothing negative, no leaks, replays match, refused moves change nothing | `src/**/*.test.ts`, `src/testing/random-play.ts` | #34–#39 |
-| Heuristic bots | 🟡 | `chooseAction(level, view, rng)`: Easy (random), Medium (expected value), Hard (card counting, roles, currency, suspensions for placement) | `src/bots/` | #40 |
-| Simulator | 🟡 | `pnpm sim -- --players --periods --bots --games --seed`; 50-game batch inside `pnpm test` | `src/sim/run.ts`, `src/sim/cli.ts` | #40 |
-| Milestone notes | 🟡 | Plain-language M1 section | `docs/LEARNING.md` | #40 |
+| Heuristic bots | ✅ | `chooseAction(level, view, rng)`: Easy (random), Medium (expected value), Hard (card counting, roles, currency, suspensions for placement) | `src/bots/` | #40 |
+| Simulator | ✅ | `pnpm sim -- --players --periods --bots --games --seed`; 50-game batch inside `pnpm test` | `src/sim/run.ts`, `src/sim/cli.ts` | #40 |
+| Milestone notes | ✅ | Plain-language M1 section | `docs/LEARNING.md` | #40 |
 
 **Public API** (`packages/engine/src/index.ts`): `createGame`, `applyAction`, `applyTimeout`,
 `getLegalActions`, `waitingFor`, `projectForPlayer`, `projectEvents`, `replay`, plus (#40)
@@ -103,6 +107,8 @@ Rulings R1–R11: `docs/rules/rules.md`.
 
 **Done when** (spec): socket integration, projection-leak, authorization and concurrency tests
 pass.
+
+**Plan:** `docs/GAME_SERVER_PLAN.md`: seven PRs, decisions G1 to G8.
 
 **How it's built:** NestJS 12 with a Socket.IO gateway. Identity comes only from the verified
 socket token. Redis holds room state, chat and rate-limit counters and runs the Socket.IO adapter.
@@ -234,6 +240,7 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 | Security threats and controls, per milestone | `docs/THREAT_MODEL.md` |
 | Personal data we hold | `docs/DATA_INVENTORY.md` |
 | Engine design | `docs/ENGINE_PLAN.md` |
+| Game server design (M2) | `docs/GAME_SERVER_PLAN.md` |
 | Email setup | `docs/EMAIL.md` |
 | Deployments | `docs/DEPLOYMENT.md` |
 | Incidents and breach steps | `docs/INCIDENT_RUNBOOK.md` |
@@ -250,4 +257,5 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 
 | Date | Change | PR |
 |---|---|---|
-| 2026-12-12 | Tracker created; reflects everything merged up to #39; #40 opened | this PR |
+| 2026-12-12 | Tracker created; reflects everything merged up to #39; #40 opened | #41 |
+| 2026-12-12 | #40 merged: M1 done. M2 game-server plan added (G1 to G8) | this PR |
