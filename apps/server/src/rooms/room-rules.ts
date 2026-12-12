@@ -14,8 +14,9 @@ import {
 } from '@stock-ex/shared';
 import type { SocketIdentity } from '@stock-ex/shared/socket-token';
 
-// Lobby rules as pure functions: no Redis, no sockets, no clock. The room store runs them one
-// at a time per room, and the gateway turns their results into replies and broadcasts.
+// Lobby rules as pure functions: no Redis, no sockets, no clock of their own (`now` and socket
+// ids are passed in). The room store runs them one at a time per room, and the gateway turns
+// their results into replies and broadcasts.
 
 export interface Member {
   memberId: string;
@@ -29,6 +30,13 @@ export interface Member {
   /** 0-based seat for players; null for spectators. */
   seat: number | null;
   connected: boolean;
+  /**
+   * Ids of this person's open sockets (tabs), on any server. Never sent out. A server that
+   * crashes leaves its ids behind; the idle streak (G4) still hands such a seat to a bot.
+   */
+  sockets: string[];
+  /** When a seated player went away (epoch ms), so a late `afk` job can tell they came back. */
+  awaySince: number | null;
 }
 
 export interface RoomState {
@@ -41,9 +49,16 @@ export interface RoomState {
   members: Member[];
 }
 
+/** A seated player went away mid-game: the gateway schedules the `afk` job. */
+export interface Away {
+  memberId: string;
+  since: number;
+}
+
 /** `room: null` means the last member left and the room should be deleted. */
 export type Outcome =
-  { ok: true; room: RoomState | null; removed?: Member } | { ok: false; error: SocketError };
+  | { ok: true; room: RoomState | null; removed?: Member; away?: Away }
+  | { ok: false; error: SocketError };
 
 const fail = (code: SocketError['code'], message: string): Outcome => ({
   ok: false,
@@ -108,6 +123,7 @@ export function newRoom(
   host: SocketIdentity,
   settings: RoomSettings,
   memberId: string,
+  socketId: string,
 ): RoomState {
   return {
     code,
@@ -124,6 +140,8 @@ export function newRoom(
         role: 'player',
         seat: 0,
         connected: true,
+        sockets: [socketId],
+        awaySince: null,
       },
     ],
   };
@@ -135,9 +153,16 @@ export function join(
   who: SocketIdentity,
   as: RoomRole,
   memberId: string,
+  socketId: string,
 ): Outcome {
   const existing = findByIdentity(room, who.id);
-  if (existing) return { ok: true, room: replace(room, { ...existing, connected: true }) };
+  if (existing) {
+    const sockets = [...existing.sockets.filter((s) => s !== socketId), socketId];
+    return {
+      ok: true,
+      room: replace(room, { ...existing, connected: true, sockets, awaySince: null }),
+    };
+  }
 
   // Spec 8: names are unique at the table, ignoring case.
   const clash = room.members.some((m) => m.name.toLowerCase() === who.name.toLowerCase());
@@ -169,6 +194,8 @@ export function join(
     role: as,
     seat,
     connected: true,
+    sockets: [socketId],
+    awaySince: null,
   };
   return { ok: true, room: { ...room, members: [...room.members, member] } };
 }
@@ -210,22 +237,31 @@ function remove(room: RoomState, member: Member): Outcome {
 }
 
 /**
- * Leaving. Once the market opens, a player keeps their seat in the game and is shown as away
- * (a bot takes the seat over in a later M2 PR, G3); the host role passes on as usual.
+ * Marks a seated player away (all their tabs). The host role passes on as usual. While the game
+ * is running, the outcome says so, and a bot takes the seat after the grace period (G2, G3).
  */
-export function leave(room: RoomState, identityId: string): Outcome {
-  const member = findByIdentity(room, identityId);
-  if (!member) return NOT_A_MEMBER;
-  if (!gameOn(room) || member.role !== 'player') return remove(room, member);
-  const away = replace(room, { ...member, connected: false });
+function goAway(room: RoomState, member: Member, now: number): Outcome {
+  const gone = replace(room, { ...member, connected: false, sockets: [], awaySince: now });
   const hostMemberId =
     room.hostMemberId === member.memberId
       ? (nextHost(
-          away.members.filter((m) => m.connected),
+          gone.members.filter((m) => m.connected),
           member.memberId,
         ) ?? room.hostMemberId)
       : room.hostMemberId;
-  return { ok: true, room: { ...away, hostMemberId } };
+  const away = room.status === 'playing' ? { memberId: member.memberId, since: now } : undefined;
+  return { ok: true, room: { ...gone, hostMemberId }, ...(away && { away }) };
+}
+
+/**
+ * Leaving. Once the market opens, a player keeps their seat in the game and is shown as away;
+ * a bot plays it at once (G3) until they take back control.
+ */
+export function leave(room: RoomState, identityId: string, now: number): Outcome {
+  const member = findByIdentity(room, identityId);
+  if (!member) return NOT_A_MEMBER;
+  if (!gameOn(room) || member.role !== 'player') return remove(room, member);
+  return goAway(room, member, now);
 }
 
 export function kick(room: RoomState, byIdentityId: string, memberId: string): Outcome {
@@ -244,14 +280,23 @@ export function kick(room: RoomState, byIdentityId: string, memberId: string): O
 }
 
 /**
- * A dropped connection: a player keeps their seat (so a refresh puts them back), a spectator
- * simply leaves. Bots taking over idle seats during a game arrive with M2's presence work.
+ * A socket closed. If the person has another tab open, only that socket is forgotten. Otherwise
+ * a player keeps their seat (a refresh puts them back) and a spectator simply leaves. A socket
+ * the room doesn't know (an old tab of someone who has left) changes nothing.
  */
-export function disconnect(room: RoomState, identityId: string): Outcome {
+export function disconnect(
+  room: RoomState,
+  identityId: string,
+  socketId: string,
+  now: number,
+): Outcome {
   const member = findByIdentity(room, identityId);
   if (!member) return NOT_A_MEMBER;
+  if (!member.sockets.includes(socketId)) return { ok: true, room };
+  const sockets = member.sockets.filter((s) => s !== socketId);
+  if (sockets.length > 0) return { ok: true, room: replace(room, { ...member, sockets }) };
   if (member.role === 'spectator') return remove(room, member);
-  return { ok: true, room: replace(room, { ...member, connected: false }) };
+  return goAway(room, member, now);
 }
 
 /**
@@ -280,6 +325,8 @@ export function addBot(
     role: 'player',
     seat,
     connected: true,
+    sockets: [],
+    awaySince: null,
   };
   return { ok: true, room: { ...room, members: [...room.members, bot] } };
 }

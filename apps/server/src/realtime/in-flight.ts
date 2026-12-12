@@ -2,8 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { withTimeout } from '../common/with-timeout.js';
 
 /**
- * Socket work that outlives the event that started it: disconnect handlers and the start
- * countdown. On shutdown the Socket.IO adapter closes the server (so nothing new starts), waits
+ * Work that outlives the event that started it: disconnect handlers and game jobs (timers,
+ * bots, the countdown). On shutdown the Socket.IO adapter closes the server (so nothing new starts), waits
  * for this work to finish, and only then closes its Redis clients, so no handler broadcasts
  * through a closed connection.
  */

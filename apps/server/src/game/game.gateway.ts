@@ -24,10 +24,12 @@ import { RoomStore } from '../rooms/room-store.js';
 import { KeyedQueue } from '../store/keyed-queue.js';
 import { GameQueue } from './game-queue.js';
 import {
+  AFK_LEVEL,
   applyMove,
   applyTimer,
   botMove,
   nextTimer,
+  setControl,
   type Changed,
   type Move,
   type MoveOutcome,
@@ -42,9 +44,10 @@ const NO_GAME: Ack<never> = {
 };
 
 /**
- * Running a game (docs/GAME_SERVER_PLAN.md 5.1 to 5.4): the host's countdown, creating the game
- * when it runs out, players' moves, timers and bot moves, and sending every viewer its own view.
- * The countdown, timers and bots are BullMQ jobs, so they survive restarts.
+ * Running a game (docs/GAME_SERVER_PLAN.md 5.1 to 5.5): the host's countdown, creating the game
+ * when it runs out, players' moves, timers, bot moves, bots standing in for away players, and
+ * sending every viewer its own view. The countdown, timers, bots and the away check are BullMQ
+ * jobs, so they survive restarts.
  */
 @WebSocketGateway()
 export class GameGateway implements OnApplicationBootstrap, BeforeApplicationShutdown {
@@ -157,6 +160,57 @@ export class GameGateway implements OnApplicationBootstrap, BeforeApplicationShu
     });
   }
 
+  /** Your own seat back from the bot that played it while you were away or idle (G3, G4). */
+  @SubscribeMessage('game:takeBackControl')
+  takeBackControl(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
+    return guarded(this.logger, 'game:takeBackControl', async () => {
+      if (!parse(roomEmptySchema, payload)) return badRequest(BAD_PAYLOAD);
+      const code = socket.data.roomCode;
+      if (!code) return NOT_IN_ROOM;
+      return this.queue.run(code, async () => {
+        const room = await this.rooms.get(code);
+        if (room?.status !== 'playing') return NO_GAME;
+        const memberId = rules.viewerOf(room, socket.data.identity.id);
+        if (!memberId) {
+          return { ok: false, error: { code: 'forbidden', message: 'Only players have a seat.' } };
+        }
+        await this.changeControl(room, memberId, 'human');
+        return { ok: true, data: null };
+      });
+    });
+  }
+
+  /**
+   * In the room's queue: saves a seat's new controller, tells everyone, and (for a bot taking
+   * over a seat being waited on) schedules its move. Nothing happens if the seat is already so.
+   */
+  private async changeControl(
+    room: rules.RoomState,
+    memberId: string,
+    control: 'human' | 'afk',
+  ): Promise<void> {
+    const saved = await this.games.store.change<GameSnapshot>(room.code, (snapshot) => {
+      const next = setControl(snapshot, memberId, control);
+      return next
+        ? { ok: true, value: next, result: next }
+        : { ok: false, error: { code: 'conflict', message: 'Nothing to change.' } };
+    });
+    if (!saved.ok) return;
+    this.publish(room, saved.result, [], null);
+    await this.schedule(room.code, saved.result);
+  }
+
+  /** The `afk` job: if the player is still away since then, a bot takes the seat (G2, G3). */
+  private afk(job: GameJob & { kind: 'afk' }): Promise<void> {
+    return this.queue.run(job.code, async () => {
+      const room = await this.rooms.get(job.code);
+      if (room?.status !== 'playing') return;
+      const member = room.members.find((m) => m.memberId === job.memberId);
+      if (!member || member.connected || member.awaySince !== job.since) return;
+      await this.changeControl(room, job.memberId, 'afk');
+    });
+  }
+
   private runJob(job: GameJob): Promise<void> {
     switch (job.kind) {
       case 'countdown':
@@ -167,24 +221,29 @@ export class GameGateway implements OnApplicationBootstrap, BeforeApplicationShu
         );
       case 'bot':
         return this.serverMove(job.code, job.version, 'bot', (snapshot, room, now) => {
-          const level = rules.botLevelOf(room, job.playerId);
+          const seat = snapshot.seats.find((s) => s.memberId === job.playerId);
+          // The owner took the seat back after this job was set: nothing to do.
+          if (seat?.control === 'human') return null;
+          const level = seat?.control === 'afk' ? AFK_LEVEL : rules.botLevelOf(room, job.playerId);
           return level
             ? botMove(snapshot, job.playerId, level, now)
             : { ok: false, error: { code: 'not_found', message: 'That seat has no bot.' } };
         });
+      case 'afk':
+        return this.afk(job);
     }
   }
 
   /**
    * A timer or bot move for the game at `version`, in the room's queue. A job for an older
-   * version does nothing: the newer state has its own jobs. A refused bot move is logged and the
-   * timer's default applies instead.
+   * version does nothing: the newer state has its own jobs, and so does a rule that returns
+   * null. A refused bot move is logged and the timer's default applies instead.
    */
   private serverMove(
     code: string,
     version: number,
     what: 'timer' | 'bot',
-    rule: (snapshot: GameSnapshot, room: rules.RoomState, now: number) => MoveOutcome,
+    rule: (snapshot: GameSnapshot, room: rules.RoomState, now: number) => MoveOutcome | null,
   ): Promise<void> {
     return this.queue.run(code, async () => {
       const room = await this.rooms.get(code);
@@ -196,6 +255,10 @@ export class GameGateway implements OnApplicationBootstrap, BeforeApplicationShu
           return { ok: false, error: { code: 'conflict', message: 'The game moved on.' } };
         }
         const outcome = rule(snapshot, room, Date.now());
+        if (!outcome) {
+          seen.stale = true;
+          return { ok: false, error: { code: 'conflict', message: 'Nothing to do.' } };
+        }
         return outcome.ok ? { ok: true, value: outcome.snapshot, result: outcome } : outcome;
       });
       if (saved.ok) await this.afterChange(room, saved.result);
@@ -237,12 +300,12 @@ export class GameGateway implements OnApplicationBootstrap, BeforeApplicationShu
               recent: [],
               clock,
               timer: nextTimer(null, null, created.state, { clock }, Date.now()),
-              bots: setup.players
-                .filter((p) => p.isBot)
-                .map((p) => ({
-                  memberId: p.id,
-                  rng: Rng.fromSeed(randomBytes(16).toString('hex')).snapshot(),
-                })),
+              seats: setup.players.map((p) => ({
+                memberId: p.id,
+                control: p.isBot ? 'bot' : 'human',
+                rng: Rng.fromSeed(randomBytes(16).toString('hex')).snapshot(),
+                idle: 0,
+              })),
             }
           : null;
         if (snapshot) await this.games.store.put(code, snapshot);
@@ -280,14 +343,18 @@ export class GameGateway implements OnApplicationBootstrap, BeforeApplicationShu
     });
   }
 
-  /** The timer for the current wait, plus a delayed move for every bot being waited on (G6). */
+  /**
+   * The timer for the current wait, plus a delayed move for every seat being waited on that a
+   * bot plays, as a member or standing in for its owner (G6).
+   */
   private async schedule(code: string, snapshot: GameSnapshot) {
-    const { timer, state, clock, bots } = snapshot;
+    const { timer, state, clock, seats } = snapshot;
     if (!timer) return;
     const version = state.version;
     await this.jobs.add({ kind: 'timeout', code, version }, timer.deadline - Date.now());
     for (const playerId of timer.playerIds) {
-      if (!bots.some((b) => b.memberId === playerId)) continue;
+      const seat = seats.find((s) => s.memberId === playerId);
+      if (!seat || seat.control === 'human') continue;
       const delay = randomInt(clock.botMinMs, clock.botMaxMs + 1);
       await this.jobs.add({ kind: 'bot', code, version, playerId }, delay);
     }
@@ -295,13 +362,19 @@ export class GameGateway implements OnApplicationBootstrap, BeforeApplicationShu
 
   /**
    * On boot: jobs live in Redis and survive restarts, but a crash between saving a change and
-   * adding its jobs would lose them. Re-adding is safe (job ids are fixed), so every live game
-   * and countdown gets its jobs again; a deadline already past fires straight away.
+   * adding its jobs would lose them. Re-adding is safe (job ids are fixed), so every live game,
+   * away player and countdown gets its jobs again; a deadline already past fires straight away.
    */
   private async recover() {
     for (const code of await this.games.store.ids()) {
       const [room, snapshot] = await Promise.all([this.rooms.get(code), this.games.get(code)]);
-      if (room?.status === 'playing' && snapshot) await this.schedule(code, snapshot);
+      if (room?.status !== 'playing' || !snapshot) continue;
+      await this.schedule(code, snapshot);
+      for (const m of room.members) {
+        if (m.role !== 'player' || m.connected || m.awaySince === null) continue;
+        const job: GameJob = { kind: 'afk', code, memberId: m.memberId, since: m.awaySince };
+        await this.jobs.add(job, m.awaySince + this.timing.graceMs - Date.now());
+      }
     }
     for (const code of await this.rooms.ids()) {
       const room = await this.rooms.get(code);
@@ -330,7 +403,8 @@ export class GameGateway implements OnApplicationBootstrap, BeforeApplicationShu
     for (const viewer of viewers) {
       const to = this.server.to(viewerChannel(room.code, viewer));
       to.emit('game:state', stateFor(snapshot, viewer));
-      to.emit('game:events', eventsFor(events, fromVersion, snapshot, viewer));
+      if (events.length > 0)
+        to.emit('game:events', eventsFor(events, fromVersion, snapshot, viewer));
     }
   }
 }
