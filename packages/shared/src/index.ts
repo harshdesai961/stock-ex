@@ -11,8 +11,10 @@ export {
   chatSendSchema,
   type ChatMessage,
 } from './chat.js';
+export { type GameEventsMessage, type GameStateMessage } from './game.js';
 export {
   BOT_NAMES,
+  COUNTDOWN_SECONDS,
   DECISION_SECONDS,
   DEFAULT_TURN_SECONDS,
   MAX_SEATS,
@@ -20,6 +22,7 @@ export {
   MIN_SEATS,
   ROOM_CODE_ALPHABET,
   ROOM_CODE_LENGTH,
+  ROOM_STATUSES,
   TURN_SECONDS,
   botLevelSchema,
   houseRulesSchema,
@@ -40,6 +43,7 @@ export {
   type RoomRole,
   type RoomSettings,
   type RoomSettingsUpdate,
+  type RoomStatus,
   type RoomView,
 } from './room.js';
 export {

@@ -4,18 +4,22 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import helmet from 'helmet';
 import type { Logger } from 'pino';
-import { AppModule } from './app.module.js';
+import { AppModule, type AppOptions } from './app.module.js';
 import { AllExceptionsFilter } from './common/all-exceptions.filter.js';
 import type { ServerEnv } from './config/env.js';
 import { PinoNestLogger } from './logger/logger.js';
 import { RedisIoAdapter } from './realtime/redis-io.adapter.js';
 
 /** Builds the hardened HTTP app. Shared by main.ts and the integration tests. */
-export async function createApp(env: ServerEnv, logger: Logger): Promise<INestApplication> {
+export async function createApp(
+  env: ServerEnv,
+  logger: Logger,
+  options: AppOptions = {},
+): Promise<INestApplication> {
   // Nest declares its options as a class, but its docs pass a plain object, and Nest only reads
   // the fields. typescript-eslint 8.74 flags any object literal used for a class type.
   // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment
-  const app = await NestFactory.create<NestExpressApplication>(AppModule.forRoot(env), {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule.forRoot(env, options), {
     logger: new PinoNestLogger(logger),
     bufferLogs: true,
   });

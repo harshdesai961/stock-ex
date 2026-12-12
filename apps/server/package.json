@@ -25,6 +25,7 @@
     "@nestjs/websockets": "12.6.3",
     "@socket.io/redis-adapter": "8.3.0",
     "@stock-ex/db": "workspace:*",
+    "@stock-ex/engine": "workspace:*",
     "@stock-ex/shared": "workspace:*",
     "helmet": "8.3.0",
     "ioredis": "6.1.1",

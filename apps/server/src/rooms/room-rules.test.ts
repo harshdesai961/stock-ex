@@ -2,18 +2,24 @@ import { BOT_NAMES, roomSettingsSchema } from '@stock-ex/shared';
 import type { SocketIdentity } from '@stock-ex/shared/socket-token';
 import { describe, expect, it } from 'vitest';
 import {
+  abandonCountdown,
   addBot,
+  cancelCountdown,
   disconnect,
+  gameSetup,
   join,
   joinedAs,
   kick,
   leave,
   newRoom,
+  openMarket,
   removeBot,
   spectate,
+  startCountdown,
   takeSeat,
   updateSettings,
   view,
+  viewerOf,
   type Outcome,
   type RoomState,
 } from './room-rules.js';
@@ -205,5 +211,76 @@ describe('settings', () => {
   it('refuses values the engine would not accept', () => {
     const merged = updateSettings(four(), asha.id, { startingCash: 100 });
     expect(errorCode(merged)).toBe('bad_request');
+  });
+});
+
+describe('opening the market', () => {
+  const AT = 1_000;
+  const four = () => newRoom('AB2CD', asha, roomSettingsSchema.parse({ maxSeats: 4 }), mid());
+  const ready = () => ok(addBot(four(), asha.id, 'easy', mid(), ['Tara']));
+
+  it('lets only the host start, with at least 2 players, from the lobby', () => {
+    expect(errorCode(startCountdown(four(), asha.id, AT))).toBe('conflict');
+    const room = ok(join(ready(), ravi, 'spectator', mid()));
+    expect(errorCode(startCountdown(room, ravi.id, AT))).toBe('forbidden');
+    const counting = ok(startCountdown(room, asha.id, AT));
+    expect(view(counting)).toMatchObject({ status: 'countdown', startsAt: AT });
+    expect(errorCode(startCountdown(counting, asha.id, AT))).toBe('conflict');
+  });
+
+  it('cancels back to the lobby, and ignores a stopped countdown', () => {
+    const counting = ok(startCountdown(ready(), asha.id, AT));
+    const lobby = ok(cancelCountdown(counting, asha.id));
+    expect(lobby).toMatchObject({ status: 'lobby', startsAt: null });
+    expect(errorCode(openMarket(lobby, AT))).toBe('conflict');
+    const again = ok(startCountdown(lobby, asha.id, AT + 1));
+    expect(errorCode(openMarket(again, AT))).toBe('conflict');
+    expect(ok(openMarket(again, AT + 1)).status).toBe('playing');
+    expect(ok(abandonCountdown(again, AT + 1)).status).toBe('lobby');
+  });
+
+  it('builds the engine setup from the seats, with member ids as player ids', () => {
+    const room = ok(join(ready(), ravi, 'player', mid()));
+    const setup = gameSetup(room);
+    expect(setup.settings).toEqual({
+      periods: 5,
+      startingCash: 600_000,
+      houseRules: room.settings.houseRules,
+    });
+    expect(setup.players.map((p) => [p.seat, p.name, p.isBot])).toEqual([
+      [0, 'Asha', false],
+      [1, 'Tara', true],
+      [2, 'Ravi', false],
+    ]);
+    expect(setup.players[0]?.id).toBe(view(room).seats[0]?.memberId);
+  });
+
+  it('fixes seats and settings once the countdown starts', () => {
+    let room = ok(join(ready(), ravi, 'spectator', mid()));
+    room = ok(startCountdown(room, asha.id, AT));
+    expect(errorCode(takeSeat(room, ravi.id))).toBe('conflict');
+    expect(errorCode(spectate(room, asha.id))).toBe('conflict');
+    expect(errorCode(updateSettings(room, asha.id, { periods: 2 }))).toBe('conflict');
+    expect(errorCode(addBot(room, asha.id, 'easy', mid(), BOT_NAMES))).toBe('conflict');
+    expect(errorCode(join(room, guest(7), 'player', mid()))).toBe('conflict');
+    expect(join(room, guest(8), 'spectator', mid()).ok).toBe(true);
+  });
+
+  it('keeps a player who leaves mid-game on their seat, away, and passes the host on', () => {
+    let room = ok(join(ready(), ravi, 'player', mid()));
+    room = ok(openMarket(ok(startCountdown(room, asha.id, AT)), AT));
+    expect(errorCode(kick(room, asha.id, viewerOf(room, ravi.id) ?? ''))).toBe('conflict');
+    const left = ok(leave(room, asha.id));
+    expect(view(left).seats[0]).toMatchObject({ name: 'Asha', connected: false, isHost: false });
+    expect(view(left).seats[2]).toMatchObject({ name: 'Ravi', isHost: true });
+    // Rejoining with the same identity gives the seat back.
+    expect(view(ok(join(left, asha, 'player', mid()))).seats[0]?.connected).toBe(true);
+  });
+
+  it('gives a game view only to seated members', () => {
+    const room = ok(join(ready(), ravi, 'spectator', mid()));
+    expect(viewerOf(room, asha.id)).toBe(view(room).seats[0]?.memberId);
+    expect(viewerOf(room, ravi.id)).toBeNull();
+    expect(viewerOf(room, 'nobody')).toBeNull();
   });
 });
