@@ -1,12 +1,18 @@
-import { randomBytes, randomUUID } from 'node:crypto';
-import { Inject, Logger, type OnApplicationShutdown } from '@nestjs/common';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
+import {
+  Inject,
+  Logger,
+  type BeforeApplicationShutdown,
+  type OnApplicationBootstrap,
+} from '@nestjs/common';
 import { SubscribeMessage, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
-import { createGame, PLAYERS_MIN, type EngineEvent } from '@stock-ex/engine';
+import { createGame, PLAYERS_MIN, Rng, type EngineEvent } from '@stock-ex/engine';
 import {
   gameActionSchema,
   gameDecisionSchema,
   roomEmptySchema,
   type Ack,
+  type GameJob,
   type GameMoveResult,
 } from '@stock-ex/shared';
 import { guarded } from '../realtime/guard.js';
@@ -16,8 +22,17 @@ import { BAD_PAYLOAD, failure, NOT_IN_ROOM, parse, roomChannel } from '../rooms/
 import * as rules from '../rooms/room-rules.js';
 import { RoomStore } from '../rooms/room-store.js';
 import { KeyedQueue } from '../store/keyed-queue.js';
-import { applyMove, type Move, type MoveOutcome } from './game-rules.js';
-import { GameStore, type GameSnapshot } from './game-store.js';
+import { GameQueue } from './game-queue.js';
+import {
+  applyMove,
+  applyTimer,
+  botMove,
+  nextTimer,
+  type Changed,
+  type Move,
+  type MoveOutcome,
+} from './game-rules.js';
+import { GameStore, type GameClock, type GameSnapshot } from './game-store.js';
 import { eventsFor, stateFor, viewerChannel } from './game-views.js';
 import { GAME_TIMING, type GameTiming } from './timing.js';
 
@@ -27,23 +42,36 @@ const NO_GAME: Ack<never> = {
 };
 
 /**
- * Running a game (docs/GAME_SERVER_PLAN.md 5.1 to 5.3): the host's countdown, creating the game
- * when it runs out, players' moves, and sending every socket its own view. The countdown is an
- * in-process timer for now; BullMQ jobs replace it, with restart recovery, in M2 PR 5.
+ * Running a game (docs/GAME_SERVER_PLAN.md 5.1 to 5.4): the host's countdown, creating the game
+ * when it runs out, players' moves, timers and bot moves, and sending every viewer its own view.
+ * The countdown, timers and bots are BullMQ jobs, so they survive restarts.
  */
 @WebSocketGateway()
-export class GameGateway implements OnApplicationShutdown {
+export class GameGateway implements OnApplicationBootstrap, BeforeApplicationShutdown {
   private readonly logger = new Logger(GameGateway.name);
   @WebSocketServer() private readonly server!: GameServer;
-  private readonly countdowns = new Map<string, NodeJS.Timeout>();
 
   constructor(
     @Inject(RoomStore) private readonly rooms: RoomStore,
     @Inject(GameStore) private readonly games: GameStore,
     @Inject(KeyedQueue) private readonly queue: KeyedQueue,
+    @Inject(GameQueue) private readonly jobs: GameQueue,
     @Inject(GAME_TIMING) private readonly timing: GameTiming,
     @Inject(InFlight) private readonly inFlight: InFlight,
   ) {}
+
+  /** Starts this server's worker, then puts back any job a crash may have lost. */
+  onApplicationBootstrap() {
+    this.jobs.start((job) => this.inFlight.track(this.runJob(job)));
+    this.inFlight.track(this.recover()).catch((error: unknown) => {
+      this.logger.error({ error }, 'timer recovery failed');
+    });
+  }
+
+  /** Before the sockets close: let running jobs finish and stop taking new ones. */
+  async beforeApplicationShutdown() {
+    await this.jobs.close();
+  }
 
   @SubscribeMessage('room:start')
   start(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
@@ -60,15 +88,13 @@ export class GameGateway implements OnApplicationShutdown {
     );
     if (!outcome.ok || !outcome.room) return failure(outcome);
     this.broadcastRoom(outcome.room);
-    clearTimeout(this.countdowns.get(code));
-    const timer = setTimeout(() => {
-      this.countdowns.delete(code);
-      this.inFlight.track(this.openMarket(code, startsAt)).catch((error: unknown) => {
-        this.logger.error({ code, error }, 'could not open the market');
-      });
-    }, this.timing.countdownMs);
-    this.countdowns.set(code, timer);
+    await this.jobs.add(this.countdownJob(code, startsAt), this.timing.countdownMs);
     return { ok: true, data: null };
+  }
+
+  private countdownJob(code: string, startsAt: number): GameJob {
+    const { turnMs, decisionMs, botMinMs, botMaxMs } = this.timing;
+    return { kind: 'countdown', code, startsAt, turnMs, decisionMs, botMinMs, botMaxMs };
   }
 
   @SubscribeMessage('room:cancelStart')
@@ -80,14 +106,15 @@ export class GameGateway implements OnApplicationShutdown {
     if (!parse(roomEmptySchema, payload)) return badRequest(BAD_PAYLOAD);
     const code = socket.data.roomCode;
     if (!code) return NOT_IN_ROOM;
-    const outcome = await this.rooms.update(code, (room) =>
-      rules.cancelCountdown(room, socket.data.identity.id),
-    );
+    const stopped = { startsAt: null as number | null };
+    const outcome = await this.rooms.update(code, (room) => {
+      stopped.startsAt = room.startsAt;
+      return rules.cancelCountdown(room, socket.data.identity.id);
+    });
     if (!outcome.ok || !outcome.room) return failure(outcome);
-    // A timer on another server finds the countdown gone and does nothing.
-    clearTimeout(this.countdowns.get(code));
-    this.countdowns.delete(code);
     this.broadcastRoom(outcome.room);
+    // If the job runs anyway, it finds the countdown gone and does nothing.
+    if (stopped.startsAt !== null) await this.jobs.removeCountdown(code, stopped.startsAt);
     return { ok: true, data: null };
   }
 
@@ -120,23 +147,70 @@ export class GameGateway implements OnApplicationShutdown {
       const room = await this.rooms.get(code);
       if (room?.status !== 'playing') return NO_GAME;
       const memberId = rules.viewerOf(room, socket.data.identity.id);
-      const saved = await this.games.store.change<MoveOutcome & { ok: true }>(code, (snapshot) => {
-        const outcome = applyMove(snapshot, memberId, move);
+      const saved = await this.games.store.change<Changed>(code, (snapshot) => {
+        const outcome = applyMove(snapshot, memberId, move, Date.now());
         return outcome.ok ? { ok: true, value: outcome.snapshot, result: outcome } : outcome;
       });
       if (!saved.ok) return { ok: false, error: saved.error };
-      const { snapshot, events, fromVersion, reply, resend } = saved.result;
-      if (!resend) this.publish(room, snapshot, events, fromVersion);
-      return { ok: true, data: reply };
+      if (!saved.result.resend) await this.afterChange(room, saved.result);
+      return { ok: true, data: saved.result.reply };
+    });
+  }
+
+  private runJob(job: GameJob): Promise<void> {
+    switch (job.kind) {
+      case 'countdown':
+        return this.openMarket(job);
+      case 'timeout':
+        return this.serverMove(job.code, job.version, 'timer', (snapshot, _room, now) =>
+          applyTimer(snapshot, job.version, now),
+        );
+      case 'bot':
+        return this.serverMove(job.code, job.version, 'bot', (snapshot, room, now) => {
+          const level = rules.botLevelOf(room, job.playerId);
+          return level
+            ? botMove(snapshot, job.playerId, level, now)
+            : { ok: false, error: { code: 'not_found', message: 'That seat has no bot.' } };
+        });
+    }
+  }
+
+  /**
+   * A timer or bot move for the game at `version`, in the room's queue. A job for an older
+   * version does nothing: the newer state has its own jobs. A refused bot move is logged and the
+   * timer's default applies instead.
+   */
+  private serverMove(
+    code: string,
+    version: number,
+    what: 'timer' | 'bot',
+    rule: (snapshot: GameSnapshot, room: rules.RoomState, now: number) => MoveOutcome,
+  ): Promise<void> {
+    return this.queue.run(code, async () => {
+      const room = await this.rooms.get(code);
+      if (room?.status !== 'playing') return;
+      const seen = { stale: false };
+      const saved = await this.games.store.change<Changed>(code, (snapshot) => {
+        if (snapshot.state.version !== version) {
+          seen.stale = true;
+          return { ok: false, error: { code: 'conflict', message: 'The game moved on.' } };
+        }
+        const outcome = rule(snapshot, room, Date.now());
+        return outcome.ok ? { ok: true, value: outcome.snapshot, result: outcome } : outcome;
+      });
+      if (saved.ok) await this.afterChange(room, saved.result);
+      else if (!seen.stale)
+        this.logger.warn({ code, version, error: saved.error }, `${what} refused`);
     });
   }
 
   /**
-   * The countdown ending at `startsAt` ran out. In the room's queue: create the game from the
-   * seats as they are, save its snapshot, then open the market only if the seats are still the
-   * same (another server may have changed them meanwhile; then try again).
+   * The countdown ran out. In the room's queue: create the game from the seats as they are,
+   * save its snapshot, then open the market only if the seats are still the same (another
+   * server may have changed them meanwhile; then try again).
    */
-  private openMarket(code: string, startsAt: number): Promise<void> {
+  private openMarket(job: GameJob & { kind: 'countdown' }): Promise<void> {
+    const { code, startsAt } = job;
     return this.queue.run(code, async () => {
       for (let attempt = 0; attempt < 3; attempt++) {
         const room = await this.rooms.get(code);
@@ -149,8 +223,27 @@ export class GameGateway implements OnApplicationShutdown {
         if (created && !created.ok) {
           this.logger.error({ code, error: created.error.code }, 'createGame refused the room');
         }
+        const clock: GameClock = {
+          turnMs: job.turnMs ?? room.settings.turnSeconds * 1000,
+          decisionMs: job.decisionMs,
+          botMinMs: job.botMinMs,
+          botMaxMs: Math.max(job.botMinMs, job.botMaxMs),
+        };
         const snapshot: GameSnapshot | null = created?.ok
-          ? { gameId: randomUUID(), state: created.state, log: [], recent: [] }
+          ? {
+              gameId: randomUUID(),
+              state: created.state,
+              log: [],
+              recent: [],
+              clock,
+              timer: nextTimer(null, null, created.state, { clock }, Date.now()),
+              bots: setup.players
+                .filter((p) => p.isBot)
+                .map((p) => ({
+                  memberId: p.id,
+                  rng: Rng.fromSeed(randomBytes(16).toString('hex')).snapshot(),
+                })),
+            }
           : null;
         if (snapshot) await this.games.store.put(code, snapshot);
 
@@ -166,7 +259,10 @@ export class GameGateway implements OnApplicationShutdown {
         });
         if (outcome.ok && outcome.room) {
           this.broadcastRoom(outcome.room);
-          if (snapshot && created?.ok) this.publish(outcome.room, snapshot, created.events);
+          if (snapshot && created?.ok) {
+            this.publish(outcome.room, snapshot, created.events, null);
+            await this.schedule(code, snapshot);
+          }
           return;
         }
         if (snapshot) await this.games.store.delete(code);
@@ -176,20 +272,59 @@ export class GameGateway implements OnApplicationShutdown {
     });
   }
 
+  private async afterChange(room: rules.RoomState, changed: Changed) {
+    this.publish(room, changed.snapshot, changed.events, changed.fromVersion);
+    // The move is saved; if Redis can't take the jobs now, recovery or the next move will.
+    await this.schedule(room.code, changed.snapshot).catch((error: unknown) => {
+      this.logger.error({ code: room.code, error }, 'could not schedule game jobs');
+    });
+  }
+
+  /** The timer for the current wait, plus a delayed move for every bot being waited on (G6). */
+  private async schedule(code: string, snapshot: GameSnapshot) {
+    const { timer, state, clock, bots } = snapshot;
+    if (!timer) return;
+    const version = state.version;
+    await this.jobs.add({ kind: 'timeout', code, version }, timer.deadline - Date.now());
+    for (const playerId of timer.playerIds) {
+      if (!bots.some((b) => b.memberId === playerId)) continue;
+      const delay = randomInt(clock.botMinMs, clock.botMaxMs + 1);
+      await this.jobs.add({ kind: 'bot', code, version, playerId }, delay);
+    }
+  }
+
+  /**
+   * On boot: jobs live in Redis and survive restarts, but a crash between saving a change and
+   * adding its jobs would lose them. Re-adding is safe (job ids are fixed), so every live game
+   * and countdown gets its jobs again; a deadline already past fires straight away.
+   */
+  private async recover() {
+    for (const code of await this.games.store.ids()) {
+      const [room, snapshot] = await Promise.all([this.rooms.get(code), this.games.get(code)]);
+      if (room?.status === 'playing' && snapshot) await this.schedule(code, snapshot);
+    }
+    for (const code of await this.rooms.ids()) {
+      const room = await this.rooms.get(code);
+      if (room?.status === 'countdown' && room.startsAt !== null) {
+        await this.jobs.add(this.countdownJob(code, room.startsAt), room.startsAt - Date.now());
+      }
+    }
+  }
+
   private broadcastRoom(room: rules.RoomState) {
     this.server.to(roomChannel(room.code)).emit('room:state', rules.view(room));
   }
 
   /**
-   * Sends each viewer (every seat, and the spectators) its own view and events, through its
-   * viewer channel, on every server. One projection per viewer, not per socket, and no
+   * Sends each viewer (every seat, and the spectators) its own view, timer and events, through
+   * its viewer channel, on every server. One projection per viewer, not per socket, and no
    * round trip to the other servers (`fetchSockets` would wait on a server that has gone).
    */
   private publish(
     room: rules.RoomState,
     snapshot: GameSnapshot,
     events: readonly EngineEvent[],
-    fromVersion: number | null = null,
+    fromVersion: number | null,
   ) {
     const viewers = [...snapshot.state.players.map((p) => p.id), null];
     for (const viewer of viewers) {
@@ -197,10 +332,5 @@ export class GameGateway implements OnApplicationShutdown {
       to.emit('game:state', stateFor(snapshot, viewer));
       to.emit('game:events', eventsFor(events, fromVersion, snapshot, viewer));
     }
-  }
-
-  onApplicationShutdown() {
-    for (const timer of this.countdowns.values()) clearTimeout(timer);
-    this.countdowns.clear();
   }
 }

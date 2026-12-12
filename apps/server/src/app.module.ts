@@ -4,6 +4,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { SERVER_ENV, type ServerEnv } from './config/env.js';
 import { HealthController } from './health/health.controller.js';
 import { GameGateway } from './game/game.gateway.js';
+import { GameQueue } from './game/game-queue.js';
 import { GameStore } from './game/game-store.js';
 import { DEFAULT_TIMING, GAME_TIMING, type GameTiming } from './game/timing.js';
 import { HealthService } from './health/health.service.js';
@@ -49,9 +50,10 @@ export class AppModule {
         // Table chat: recent history per room and a report queue (spec 6).
         ChatStore,
         ChatGateway,
-        // Games: snapshots in Redis, the start countdown and per-socket views.
+        // Games: snapshots in Redis, BullMQ timers and bots, per-viewer views.
         { provide: GAME_TIMING, useValue: { ...DEFAULT_TIMING, ...options.timing } },
         GameStore,
+        GameQueue,
         GameGateway,
       ],
     };

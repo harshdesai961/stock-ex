@@ -49,6 +49,11 @@ export class RoomStore implements OnApplicationShutdown {
     return this.store.get(code);
   }
 
+  /** Codes of every live room. */
+  ids(): Promise<string[]> {
+    return this.store.ids();
+  }
+
   /** Applies `rule` in the room's queue and saves the result. */
   update(code: string, rule: (room: RoomState) => Outcome): Promise<Outcome> {
     return this.queue.run(code, () => this.change(code, rule));

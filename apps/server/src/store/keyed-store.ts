@@ -47,6 +47,21 @@ export class KeyedStore<T> {
     await this.redis.set(this.key(id), JSON.stringify(value), 'EX', this.ttl);
   }
 
+  /** Every id in the store (SCAN, so Redis isn't blocked). Keys with a further ':' are skipped. */
+  async ids(): Promise<string[]> {
+    const found: string[] = [];
+    let cursor = '0';
+    do {
+      const [next, keys] = await this.redis.scan(cursor, 'MATCH', `${this.prefix}*`, 'COUNT', 200);
+      cursor = next;
+      for (const key of keys) {
+        const id = key.slice(this.prefix.length);
+        if (!id.includes(':')) found.push(id);
+      }
+    } while (cursor !== '0');
+    return found;
+  }
+
   async delete(id: string): Promise<void> {
     await this.redis.del(this.key(id));
   }

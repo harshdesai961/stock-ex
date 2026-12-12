@@ -23,7 +23,9 @@ export {
   type GameEventsMessage,
   type GameMoveResult,
   type GameStateMessage,
+  type GameTimerView,
 } from './game.js';
+export { gameJobSchema, type GameJob } from './jobs.js';
 export {
   BOT_NAMES,
   COUNTDOWN_SECONDS,

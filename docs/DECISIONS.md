@@ -30,7 +30,7 @@ Exact versions are pinned in each `package.json` (no `^`), and the lockfile is c
 | tsx | 4.23.15 | Runs TS scripts and the simulator |
 | gitleaks | 8.30.1 | Installed per machine; CI downloads with checksum |
 
-Chosen for later milestones (installed when first used): socket.io 4.8.4, @socket.io/redis-adapter 8.3.0, BullMQ 6.4.2, Better Auth 1.7.13, jose 6.2.13, fast-check 4.10.2, Motion 14.6.0, Zustand 5.0.16, TanStack Query 5.105.0, Lightweight Charts 5.2.1.
+Chosen for later milestones (installed when first used): socket.io 4.8.4, @socket.io/redis-adapter 8.3.0, BullMQ 6.4.2 (installed 6.7.13 in M2, see ADR-0012), Better Auth 1.7.13, jose 6.2.13, fast-check 4.10.2, Motion 14.6.0, Zustand 5.0.16, TanStack Query 5.105.0, Lightweight Charts 5.2.1.
 
 ## ADR-0002: Stay on Node 24 for now (2026-10-26)
 
@@ -134,3 +134,13 @@ Not added on purpose: `dotenv` (Node's built-in loader), `supertest` (Node's bui
 ## Persistence proposal (implemented in M2/M4)
 
 `profiles` (user_id PK → users, display_name, avatar_icon, avatar_color, age_confirmed_at, created_at, last_active_at) · `games` (id uuid, room_code, settings jsonb, seed nullable until finished, status, started_at, finished_at; indexes on status, finished_at) · `game_players` (game_id + seat PK, user_id nullable FK ON DELETE SET NULL, guest_name, is_bot, bot_level, final_cash, final_net_worth, placement; index on user_id) · `game_events` (game_id + seq PK, type, payload jsonb, created_at; app role INSERT/SELECT only) · `user_stats` (user_id PK, games_played, wins, best_net_worth, avg_placement). Better Auth tables come from its Drizzle adapter in M4.
+
+## ADR-0012: BullMQ runs game timers and bot moves (2026-12-12)
+
+- **Context:** M2 needs turn and decision timers that outlive a server restart, bot moves after a human-like delay, and the start countdown, all on several game-server instances sharing one Redis (docs/GAME_SERVER_PLAN.md 5.4).
+- **Decision:** BullMQ **6.7.13** (MIT, maintained by Taskforce.sh, the most used Redis job queue for Node). One queue, `game`, with delayed jobs and deterministic job ids (`<code>.<version>.timeout`, `<code>.<version>.bot.<memberId>`, `<code>.countdown.<startsAt>`; BullMQ ids can't contain `:`), so a job is never added twice and a stale one finds the game has moved on. Every instance runs a worker; job payloads are Zod-checked. It uses the server's own ioredis (a peer dependency) and our Redis's `noeviction` policy (spec section 2, ADR-0008), so jobs are never evicted.
+- **Version:** 6.7.14 was published the same day; 6.7.13 (six days old) was picked instead, so a release has had a few days in public before we depend on it.
+- **Build scripts:** `msgpackr` (under BullMQ) offers an optional native add-on, `msgpackr-extract`, with an install script. It is set to `false` in `allowBuilds` (`pnpm-workspace.yaml`): no new install script runs, and msgpackr uses its pure-JavaScript code, which is fast enough for a few small jobs per move.
+- **Why not in-process timers:** they die with the process and don't move between instances; the M2 PR 3 countdown was one, as a stopgap.
+- **Why not Redis keyspace notifications or a custom sorted-set scheduler:** BullMQ already gives delayed jobs, retries, one worker per job across instances, and graceful worker shutdown.
+

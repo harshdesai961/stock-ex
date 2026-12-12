@@ -27,6 +27,7 @@
     "@stock-ex/db": "workspace:*",
     "@stock-ex/engine": "workspace:*",
     "@stock-ex/shared": "workspace:*",
+    "bullmq": "6.7.13",
     "helmet": "8.3.0",
     "ioredis": "6.1.1",
     "obscenity": "0.4.6",
