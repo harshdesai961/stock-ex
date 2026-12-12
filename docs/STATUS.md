@@ -21,7 +21,7 @@ milestone updates this file in the same PR:
 |---|---|---|---|
 | M0 Secure scaffold | ✅ Done | All items except the branch ruleset (owner action) | initial commit, #13 |
 | M1 Engine, bots, simulator | ✅ Done | Engine, projection, replay, bots and simulator merged; done-when met | #33–#37, #39, #40 |
-| M2 Game server | 🟡 Partly done | Sockets, rooms, chat and rate limits done; game half planned in `docs/GAME_SERVER_PLAN.md`; lobby settings and bots built | #15, #17, #19, #23, #42, #43, #44 |
+| M2 Game server | 🟡 Partly done | Sockets, rooms, chat and rate limits done; game half planned in `docs/GAME_SERVER_PLAN.md`; lobby settings and bots built | #15, #17, #19, #23, #42, #43, #44, #45 |
 | M3 Playable web app + staging | 🟡 Partly done | Landing, lobby and table screens built on sample data; not wired to real games | #5, #20, #31 |
 | M4 Accounts, privacy, persistence | 🟡 First slice | Sign-in, Google, 18+, Turnstile, email verification; no history, export or delete yet | #10, #12 |
 | M5 Polish | ⏳ Head start | Theme, lobby themes, sounds and How to Play exist from earlier PRs | #5, #10, #31 |
@@ -38,7 +38,7 @@ milestone updates this file in the same PR:
    - 3 timeouts in a row also hand the seat to the AFK bot.
 2. **M2 PR 2 merged, #43:** game settings and bots in the lobby.
 3. **M2 PR 3 merged, #44:** start a game and send each player their state.
-4. **Review M2 PR 4:** `game:action` and `game:decision`, with the leak and authorization
+4. **Review M2 PR 4, #45:** `game:action` and `game:decision`, with the leak and authorization
    tests.
 5. **Next, M2 PR 5:** BullMQ timers and bot moves.
 
@@ -46,7 +46,7 @@ milestone updates this file in the same PR:
 
 | What | Where | State |
 |---|---|---|
-| M2 PR 4: game moves | `feat/game-actions` | Ready to open |
+| #45 M2 PR 4: game moves | `feat/game-actions` | In review |
 
 ---
 
@@ -127,7 +127,7 @@ socket token. Redis holds room state, chat and rate-limit counters and runs the 
 | Room storage | ✅ | Redis snapshot with TTL, compare-and-set saves, in-process per-room queue | `apps/server/src/rooms/room-store.ts` | #19 |
 | Game settings and bots in the lobby | ✅ | Host-only `room:updateSettings` (periods, starting cash, turn timer per G1, house rules; limits taken from the engine); `room:addBot` and `room:removeBot` (Easy, Medium, Hard; human-like names per G8; never host; a room left with only bots closes; shares the 20-a-minute budget with new rooms) | `apps/server/src/rooms/room-rules.ts`, `room.gateway.ts`, `packages/shared/src/room.ts` | #43 |
 | Starting a game | ✅ | Host-only `room:start` and `room:cancelStart` with a 3-second countdown (G5); room status lobby → countdown → playing; the game is created with a `node:crypto` seed and saved as a snapshot at `stockex:game:<code>`; every socket gets its own `game:state` and `game:events` projection; a refreshed tab gets the game back; seats and settings are fixed once the countdown starts, and newcomers can only watch (G7); a player who leaves mid-game stays seated as away. Rooms and games share `KeyedQueue` and `KeyedStore` (one change at a time per room, compare-and-set across servers). Shutdown waits for disconnect handlers and the countdown (`InFlight`) before closing Socket.IO's Redis clients; this fixed the "Connection is closed" error that failed #43's integration job | `apps/server/src/game/`, `apps/server/src/store/`, `apps/server/src/realtime/in-flight.ts`, `apps/server/test/game.int.test.ts`, `packages/shared/src/game.ts` | #44 |
-| Game moves | ✅ | `game:action` (buy, sell, pass, windfalls) and `game:decision` (rights offers, Chairman/Director withdrawals, Share Suspended) with `{ actionId, version, action }`; Zod schemas mirror the engine's `Action` with a compile-time check; the mover comes only from the socket's seat; engine refusals reach the player with their code (`NOT_YOUR_TURN`, `STALE_VERSION`, …); a resent `actionId` gets its first reply and changes nothing (last 200 moves remembered); every accepted move is logged for `replay`. Broadcasts go to per-viewer channels instead of `fetchSockets`. Game handlers answer exceptions with a typed `internal` error (`guarded`). Leak test plays a whole game over sockets and searches every message; authorization test covers spectators, wrong turn, stale versions and resends | `apps/server/src/game/game-rules.ts`, `game.gateway.ts`, `game-views.ts`, `apps/server/src/realtime/guard.ts`, `apps/server/test/game-leak.int.test.ts`, `game-auth.int.test.ts`, `packages/shared/src/game.ts` | M2 PR 4 |
+| Game moves | ✅ | `game:action` (buy, sell, pass, windfalls) and `game:decision` (rights offers, Chairman/Director withdrawals, Share Suspended) with `{ actionId, version, action }`; Zod schemas mirror the engine's `Action` with a compile-time check; the mover comes only from the socket's seat; engine refusals reach the player with their code (`NOT_YOUR_TURN`, `STALE_VERSION`, …); a resent `actionId` gets its first reply and changes nothing (last 200 moves remembered); every accepted move is logged for `replay`. Broadcasts go to per-viewer channels instead of `fetchSockets`. Game handlers answer exceptions with a typed `internal` error (`guarded`). Leak test plays a whole game over sockets and searches every message; authorization test covers spectators, wrong turn, stale versions and resends | `apps/server/src/game/game-rules.ts`, `game.gateway.ts`, `game-views.ts`, `apps/server/src/realtime/guard.ts`, `apps/server/test/game-leak.int.test.ts`, `game-auth.int.test.ts`, `packages/shared/src/game.ts` | #45 |
 | Table chat | ✅ | History of 50, profanity masking (`obscenity`), per-viewer mute, reports queue | `apps/server/src/rooms/chat*.ts`, `packages/shared/src/chat.ts` | #23 |
 | Start a game from a room | ⏳ | Seed from `node:crypto`, `createGame`, game snapshot in Redis | n/a | n/a |
 | Game actions over sockets | ⏳ | Zod-validated intents, per-room queue, `stateVersion` + idempotency keys, `projectForPlayer` per client | n/a | n/a |
@@ -277,4 +277,4 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 | 2026-12-12 | #40 merged: M1 done. M2 game-server plan added (G1 to G8) | #42 |
 | 2026-12-12 | #42 merged. Game settings and bots in the lobby | #43 |
 | 2026-12-12 | #43 merged (its integration job failed on a shutdown race). Starting a game: countdown, snapshot, per-socket views; shutdown race fixed | #44 |
-| 2026-12-12 | #44 merged. Game moves with idempotency, leak and authorization tests; per-viewer broadcast channels | M2 PR 4 |
+| 2026-12-12 | #44 merged. Game moves with idempotency, leak and authorization tests; per-viewer broadcast channels | #45 |
