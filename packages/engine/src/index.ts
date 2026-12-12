@@ -22,6 +22,14 @@ export {
   type GameSettings,
   type HouseRules,
 } from './config/settings.js';
+export {
+  BOT_LEVELS,
+  chooseAction,
+  expectedMovements,
+  revealedMovements,
+  worthChange,
+  type BotLevel,
+} from './bots/index.js';
 export { applyAction, applyTimeout } from './core/apply.js';
 export { createGame, PLAYERS_MAX, PLAYERS_MIN } from './core/create.js';
 export {
@@ -40,7 +48,7 @@ export {
   type CardId,
   type WindfallKind,
 } from './core/deck.js';
-export { SEED_PATTERN } from './core/rng.js';
+export { Rng, SEED_PATTERN, type RngState } from './core/rng.js';
 export { currencyAmount } from './rules/resolution.js';
 export {
   CHAIRMAN_SHARES,
