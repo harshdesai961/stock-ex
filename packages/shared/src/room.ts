@@ -1,3 +1,12 @@
+import {
+  BOT_LEVELS,
+  DEFAULT_SETTINGS,
+  MAX_WINDFALLS_LIMIT,
+  PERIODS_MAX,
+  PERIODS_MIN,
+  STARTING_CASH_MAX,
+  STARTING_CASH_MIN,
+} from '@stock-ex/engine';
 import { z } from 'zod';
 import type { ChatMessage } from './chat.js';
 
@@ -16,16 +25,78 @@ export const roomCodeSchema = z
   .toUpperCase()
   .regex(new RegExp(`^[${ROOM_CODE_ALPHABET}]{${ROOM_CODE_LENGTH}}$`), 'That isn’t a room code.');
 
-/** Lobby settings. Game options (periods, turn timer, bots) join this when the engine lands. */
+/** Trading-turn lengths the host may pick (docs/GAME_SERVER_PLAN.md, G1). */
+export const TURN_SECONDS = [30, 45, 60, 90] as const;
+export const DEFAULT_TURN_SECONDS = 45;
+/** Rights offers, Chairman/Director withdrawals and Share Suspended always get this long (G1). */
+export const DECISION_SECONDS = 20;
+
+/** The engine's house rules (spec 4.10); limits come from the engine so the two never drift. */
+export const houseRulesSchema = z
+  .object({
+    currencyMode: z.enum(['flat', 'scaled']),
+    debentureRedeemPrice: z.enum(['opening', 'lastNonZero']),
+    directorMayWithdrawAnyOwnCard: z.boolean(),
+    maxWindfallsPerHand: z.number().int().min(0).max(MAX_WINDFALLS_LIMIT).nullable(),
+  })
+  .strict();
+
+const settingFields = {
+  maxSeats: z.number().int().min(MIN_SEATS).max(MAX_SEATS),
+  visibility: z.enum(['private', 'public']),
+  /** Spec 8: "Only logged-in users" – guests may still watch. */
+  accountsOnly: z.boolean(),
+  periods: z.number().int().min(PERIODS_MIN).max(PERIODS_MAX),
+  startingCash: z.number().int().min(STARTING_CASH_MIN).max(STARTING_CASH_MAX),
+  turnSeconds: z.literal(TURN_SECONDS),
+};
+
+/** Lobby and game settings; the host can change them until the market opens. */
 export const roomSettingsSchema = z
   .object({
-    maxSeats: z.number().int().min(MIN_SEATS).max(MAX_SEATS).default(4),
-    visibility: z.enum(['private', 'public']).default('private'),
-    /** Spec 8: "Only logged-in users" – guests may still watch. */
-    accountsOnly: z.boolean().default(false),
+    maxSeats: settingFields.maxSeats.default(4),
+    visibility: settingFields.visibility.default('private'),
+    accountsOnly: settingFields.accountsOnly.default(false),
+    periods: settingFields.periods.default(DEFAULT_SETTINGS.periods),
+    startingCash: settingFields.startingCash.default(DEFAULT_SETTINGS.startingCash),
+    turnSeconds: settingFields.turnSeconds.default(DEFAULT_TURN_SECONDS),
+    houseRules: houseRulesSchema.default({ ...DEFAULT_SETTINGS.houseRules }),
   })
   .strict();
 export type RoomSettings = z.infer<typeof roomSettingsSchema>;
+
+/** `room:updateSettings`: only the fields to change; house rules may change one at a time. */
+export const roomUpdateSettingsSchema = z
+  .object({
+    maxSeats: settingFields.maxSeats.optional(),
+    visibility: settingFields.visibility.optional(),
+    accountsOnly: settingFields.accountsOnly.optional(),
+    periods: settingFields.periods.optional(),
+    startingCash: settingFields.startingCash.optional(),
+    turnSeconds: settingFields.turnSeconds.optional(),
+    houseRules: houseRulesSchema.partial().optional(),
+  })
+  .strict();
+export type RoomSettingsUpdate = z.infer<typeof roomUpdateSettingsSchema>;
+
+export const botLevelSchema = z.enum(BOT_LEVELS);
+export type BotLevel = z.infer<typeof botLevelSchema>;
+
+/** Human-like bot names (spec 9.1), always shown with the 🤖 badge. At most 10 characters. */
+export const BOT_NAMES = [
+  'Aarav',
+  'Diya',
+  'Kabir',
+  'Meera',
+  'Rohan',
+  'Anaya',
+  'Vihaan',
+  'Isha',
+  'Arjun',
+  'Tara',
+  'Neel',
+  'Riya',
+] as const;
 
 export const roleSchema = z.enum(['player', 'spectator']);
 export type RoomRole = z.infer<typeof roleSchema>;
@@ -39,11 +110,15 @@ export const roomJoinSchema = z
   .strict();
 export const roomEmptySchema = z.object({}).strict();
 export const roomKickSchema = z.object({ memberId: memberIdSchema }).strict();
+export const roomAddBotSchema = z.object({ level: botLevelSchema.default('medium') }).strict();
+export const roomRemoveBotSchema = z.object({ memberId: memberIdSchema }).strict();
 
 export interface RoomMemberView {
   memberId: string;
   name: string;
-  kind: 'user' | 'guest';
+  kind: 'user' | 'guest' | 'bot';
+  /** Set for bots only. */
+  botLevel: BotLevel | null;
   isHost: boolean;
   connected: boolean;
 }

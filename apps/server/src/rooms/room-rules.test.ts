@@ -1,20 +1,24 @@
+import { BOT_NAMES, roomSettingsSchema } from '@stock-ex/shared';
 import type { SocketIdentity } from '@stock-ex/shared/socket-token';
 import { describe, expect, it } from 'vitest';
 import {
+  addBot,
   disconnect,
   join,
   joinedAs,
   kick,
   leave,
   newRoom,
+  removeBot,
   spectate,
   takeSeat,
+  updateSettings,
   view,
   type Outcome,
   type RoomState,
 } from './room-rules.js';
 
-const SETTINGS = { maxSeats: 2, visibility: 'private', accountsOnly: false } as const;
+const SETTINGS = roomSettingsSchema.parse({ maxSeats: 2 });
 const asha: SocketIdentity = { kind: 'user', id: 'usr_asha', name: 'Asha' };
 const ravi: SocketIdentity = { kind: 'user', id: 'usr_ravi', name: 'Ravi' };
 const guest = (n: number, name = `Guest${n}`): SocketIdentity => ({
@@ -121,5 +125,85 @@ describe('room rules', () => {
     ]) {
       expect(errorCode(outcome)).toBe('not_found');
     }
+  });
+});
+
+describe('bots in the lobby', () => {
+  const big = () => newRoom('AB2CD', asha, roomSettingsSchema.parse({ maxSeats: 4 }), mid());
+
+  it('lets only the host seat a bot, in the first free seat, with a free name', () => {
+    let room = ok(join(big(), ravi, 'player', mid()));
+    expect(errorCode(addBot(room, ravi.id, 'easy', mid(), BOT_NAMES))).toBe('forbidden');
+    room = ok(addBot(room, asha.id, 'hard', mid(), ['Ravi', 'Tara']));
+    const bot = view(room).seats[2];
+    expect(bot).toMatchObject({ kind: 'bot', botLevel: 'hard', name: 'Tara', isHost: false });
+  });
+
+  it('refuses a bot when every seat is taken', () => {
+    const room = ok(join(fresh(), ravi, 'player', mid()));
+    expect(errorCode(addBot(room, asha.id, 'easy', mid(), BOT_NAMES))).toBe('conflict');
+  });
+
+  it('removes bots with removeBot, not kick, and only for the host', () => {
+    const botId = mid();
+    let room = ok(addBot(big(), asha.id, 'medium', botId, BOT_NAMES));
+    room = ok(join(room, ravi, 'player', mid()));
+    expect(errorCode(kick(room, asha.id, botId))).toBe('bad_request');
+    expect(errorCode(removeBot(room, ravi.id, botId))).toBe('forbidden');
+    room = ok(removeBot(room, asha.id, botId));
+    expect(view(room).seats.filter((s) => s?.kind === 'bot')).toHaveLength(0);
+  });
+
+  it('never makes a bot host, and closes a room left with only bots', () => {
+    let room = ok(addBot(big(), asha.id, 'easy', mid(), BOT_NAMES));
+    room = ok(join(room, ravi, 'player', mid()));
+    const handed = ok(leave(room, asha.id));
+    expect(view(handed).seats.find((s) => s?.isHost)?.name).toBe('Ravi');
+    const outcome = leave(handed, ravi.id);
+    expect(outcome.ok && outcome.room).toBeNull();
+  });
+
+  it('keeps bots out of identity lookups', () => {
+    const botId = mid();
+    const room = ok(addBot(big(), asha.id, 'easy', botId, BOT_NAMES));
+    expect(errorCode(leave(room, `bot:${botId}`))).toBe('not_found');
+  });
+});
+
+describe('settings', () => {
+  const four = () => newRoom('AB2CD', asha, roomSettingsSchema.parse({ maxSeats: 4 }), mid());
+
+  it('lets only the host change settings, merging house rules one at a time', () => {
+    const room = ok(join(four(), ravi, 'player', mid()));
+    expect(errorCode(updateSettings(room, ravi.id, { periods: 3 }))).toBe('forbidden');
+    const changed = ok(
+      updateSettings(room, asha.id, { periods: 3, houseRules: { currencyMode: 'scaled' } }),
+    );
+    expect(changed.settings).toMatchObject({ periods: 3, turnSeconds: 45 });
+    expect(changed.settings.houseRules).toMatchObject({
+      currencyMode: 'scaled',
+      debentureRedeemPrice: 'opening',
+    });
+  });
+
+  it('packs seated players into fewer seats, in order', () => {
+    let room = ok(join(four(), ravi, 'player', mid()));
+    room = ok(addBot(room, asha.id, 'easy', mid(), ['Tara']));
+    room = ok(spectate(room, ravi.id));
+    // Seats now: Asha 0, Tara 2. Two seats keep both, packed.
+    const packed = ok(updateSettings(room, asha.id, { maxSeats: 2 }));
+    expect(view(packed).seats.map((s) => s?.name)).toEqual(['Asha', 'Tara']);
+  });
+
+  it('refuses fewer seats than players, or logged-in only with guests seated', () => {
+    let room = ok(join(four(), ravi, 'player', mid()));
+    room = ok(join(room, guest(1), 'player', mid()));
+    expect(errorCode(updateSettings(room, asha.id, { maxSeats: 2 }))).toBe('conflict');
+    expect(errorCode(updateSettings(room, asha.id, { accountsOnly: true }))).toBe('conflict');
+  });
+
+  it('refuses values the engine would not accept', () => {
+    const merged = updateSettings(four(), asha.id, { startingCash: 100 });
+    expect(errorCode(merged)).toBe('bad_request');
   });
 });

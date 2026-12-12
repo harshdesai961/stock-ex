@@ -15,7 +15,7 @@ export const LIMITS = {
   eventsPerSocket: { max: 60, windowSeconds: 10 },
   /** Events from one person across all their tabs and servers (Redis). */
   eventsPerUser: { max: 120, windowSeconds: 10 },
-  /** New rooms per person (spec 12.2: 20 rooms or bots a minute). */
+  /** New rooms and bots per person, one budget (spec 12.2: 20 rooms or bots a minute). */
   roomsPerUser: { max: 20, windowSeconds: 60 },
   /** Chat messages per person (spec 12.2: 8 chats / 10 s). */
   chatPerUser: { max: 8, windowSeconds: 10 },
