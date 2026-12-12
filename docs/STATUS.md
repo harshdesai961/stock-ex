@@ -21,7 +21,7 @@ milestone updates this file in the same PR:
 |---|---|---|---|
 | M0 Secure scaffold | ✅ Done | All items except the branch ruleset (owner action) | initial commit, #13 |
 | M1 Engine, bots, simulator | ✅ Done | Engine, projection, replay, bots and simulator merged; done-when met | #33–#37, #39, #40 |
-| M2 Game server | 🟡 Partly done | Sockets, rooms, chat and rate limits done; game half planned in `docs/GAME_SERVER_PLAN.md`; lobby settings and bots built | #15, #17, #19, #23, #42 |
+| M2 Game server | 🟡 Partly done | Sockets, rooms, chat and rate limits done; game half planned in `docs/GAME_SERVER_PLAN.md`; lobby settings and bots built | #15, #17, #19, #23, #42, #43 |
 | M3 Playable web app + staging | 🟡 Partly done | Landing, lobby and table screens built on sample data; not wired to real games | #5, #20, #31 |
 | M4 Accounts, privacy, persistence | 🟡 First slice | Sign-in, Google, 18+, Turnstile, email verification; no history, export or delete yet | #10, #12 |
 | M5 Polish | ⏳ Head start | Theme, lobby themes, sounds and How to Play exist from earlier PRs | #5, #10, #31 |
@@ -36,14 +36,14 @@ milestone updates this file in the same PR:
    - timers keep running during a disconnect;
    - a Medium bot plays for anyone who leaves;
    - 3 timeouts in a row also hand the seat to the AFK bot.
-2. **Review M2 PR 2:** game settings and bots in the lobby.
+2. **Review M2 PR 2, #43:** game settings and bots in the lobby.
 3. **Next, M2 PR 3:** start a game and send each player their state.
 
 ## Open pull requests and branches
 
 | What | Where | State |
 |---|---|---|
-| M2 PR 2: game settings and bots in the lobby | `feat/lobby-game-settings` | In review |
+| #43 M2 PR 2: game settings and bots in the lobby | `feat/lobby-game-settings` | In review |
 
 ---
 
@@ -122,7 +122,7 @@ socket token. Redis holds room state, chat and rate-limit counters and runs the 
 | Multi-instance broadcasts | ✅ | `@socket.io/redis-adapter` | `apps/server/src/realtime/redis-io.adapter.ts` | #17 |
 | Rooms | ✅ | Create, join by 5-letter code, seats, spectators (max 10), leave, kick; per-room member ids, never account ids | `apps/server/src/rooms/room.gateway.ts`, `room-rules.ts` | #19 |
 | Room storage | ✅ | Redis snapshot with TTL, compare-and-set saves, in-process per-room queue | `apps/server/src/rooms/room-store.ts` | #19 |
-| Game settings and bots in the lobby | ✅ | Host-only `room:updateSettings` (periods, starting cash, turn timer per G1, house rules; limits taken from the engine); `room:addBot` and `room:removeBot` (Easy, Medium, Hard; human-like names per G8; never host; a room left with only bots closes; shares the 20-a-minute budget with new rooms) | `apps/server/src/rooms/room-rules.ts`, `room.gateway.ts`, `packages/shared/src/room.ts` | M2 PR 2 |
+| Game settings and bots in the lobby | ✅ | Host-only `room:updateSettings` (periods, starting cash, turn timer per G1, house rules; limits taken from the engine); `room:addBot` and `room:removeBot` (Easy, Medium, Hard; human-like names per G8; never host; a room left with only bots closes; shares the 20-a-minute budget with new rooms) | `apps/server/src/rooms/room-rules.ts`, `room.gateway.ts`, `packages/shared/src/room.ts` | #43 |
 | Table chat | ✅ | History of 50, profanity masking (`obscenity`), per-viewer mute, reports queue | `apps/server/src/rooms/chat*.ts`, `packages/shared/src/chat.ts` | #23 |
 | Start a game from a room | ⏳ | Seed from `node:crypto`, `createGame`, game snapshot in Redis | n/a | n/a |
 | Game actions over sockets | ⏳ | Zod-validated intents, per-room queue, `stateVersion` + idempotency keys, `projectForPlayer` per client | n/a | n/a |
@@ -265,4 +265,4 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 |---|---|---|
 | 2026-12-12 | Tracker created; reflects everything merged up to #39; #40 opened | #41 |
 | 2026-12-12 | #40 merged: M1 done. M2 game-server plan added (G1 to G8) | #42 |
-| 2026-12-12 | #42 merged. Game settings and bots in the lobby | M2 PR 2 |
+| 2026-12-12 | #42 merged. Game settings and bots in the lobby | #43 |
