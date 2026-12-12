@@ -21,7 +21,7 @@ milestone updates this file in the same PR:
 |---|---|---|---|
 | M0 Secure scaffold | ✅ Done | All items except the branch ruleset (owner action) | initial commit, #13 |
 | M1 Engine, bots, simulator | ✅ Done | Engine, projection, replay, bots and simulator merged; done-when met | #33–#37, #39, #40 |
-| M2 Game server | 🟡 Partly done | Sockets, rooms, chat and rate limits done; game half planned in `docs/GAME_SERVER_PLAN.md` | #15, #17, #19, #23 |
+| M2 Game server | 🟡 Partly done | Sockets, rooms, chat and rate limits done; game half planned in `docs/GAME_SERVER_PLAN.md`; lobby settings and bots built | #15, #17, #19, #23, #42 |
 | M3 Playable web app + staging | 🟡 Partly done | Landing, lobby and table screens built on sample data; not wired to real games | #5, #20, #31 |
 | M4 Accounts, privacy, persistence | 🟡 First slice | Sign-in, Google, 18+, Turnstile, email verification; no history, export or delete yet | #10, #12 |
 | M5 Polish | ⏳ Head start | Theme, lobby themes, sounds and How to Play exist from earlier PRs | #5, #10, #31 |
@@ -30,21 +30,20 @@ milestone updates this file in the same PR:
 
 ## Current focus
 
-1. **Merge the M2 plan, #42** (`docs/GAME_SERVER_PLAN.md`, approved 2026-12-12). Decisions G1
-   to G4 were confirmed on 2026-12-12:
+1. **M2 plan merged, #42** (`docs/GAME_SERVER_PLAN.md`, approved 2026-12-12). Decisions G1 to
+   G4 were confirmed on 2026-12-12:
    - host-picked turn timer (default 45 s) and 20-second decisions;
    - timers keep running during a disconnect;
    - a Medium bot plays for anyone who leaves;
    - 3 timeouts in a row also hand the seat to the AFK bot.
-2. **Review M2 PR 2:** game settings and bots in the lobby (stacked on #42).
+2. **Review M2 PR 2:** game settings and bots in the lobby.
 3. **Next, M2 PR 3:** start a game and send each player their state.
 
 ## Open pull requests and branches
 
 | What | Where | State |
 |---|---|---|
-| #42 M2 plan | `docs/game-server-plan` | In review |
-| M2 PR 2: game settings and bots in the lobby | `feat/lobby-game-settings` (stacked on #42) | Ready; opens against `main` after #42 merges |
+| M2 PR 2: game settings and bots in the lobby | `feat/lobby-game-settings` | In review |
 
 ---
 
@@ -266,4 +265,4 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 |---|---|---|
 | 2026-12-12 | Tracker created; reflects everything merged up to #39; #40 opened | #41 |
 | 2026-12-12 | #40 merged: M1 done. M2 game-server plan added (G1 to G8) | #42 |
-| 2026-12-12 | Game settings and bots in the lobby | M2 PR 2 |
+| 2026-12-12 | #42 merged. Game settings and bots in the lobby | M2 PR 2 |
