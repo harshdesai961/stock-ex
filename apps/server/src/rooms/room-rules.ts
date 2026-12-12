@@ -1,3 +1,4 @@
+import { PLAYERS_MIN, type GameSettings, type PlayerSetup } from '@stock-ex/engine';
 import {
   MAX_SPECTATORS,
   roomSettingsSchema,
@@ -7,6 +8,7 @@ import {
   type RoomRole,
   type RoomSettings,
   type RoomSettingsUpdate,
+  type RoomStatus,
   type RoomView,
   type SocketError,
 } from '@stock-ex/shared';
@@ -31,6 +33,9 @@ export interface Member {
 
 export interface RoomState {
   code: string;
+  status: RoomStatus;
+  /** When the countdown ends (epoch ms); also tells a stale countdown timer apart. */
+  startsAt: number | null;
   hostMemberId: string;
   settings: RoomSettings;
   members: Member[];
@@ -56,6 +61,23 @@ const findByIdentity = (room: RoomState, identityId: string) =>
 function hostOf(room: RoomState, identityId: string): Member | null {
   const member = findByIdentity(room, identityId);
   return member?.memberId === room.hostMemberId ? member : null;
+}
+
+/** Once the market opens, seats are fixed until the game ends (G7). */
+const gameOn = (room: RoomState) => room.status === 'playing' || room.status === 'finished';
+const LOBBY_ONLY = (): Outcome =>
+  fail('conflict', 'That can only change in the lobby, before the market opens.');
+
+/** Who takes over as host: connected people first, then players by seat. Never a bot. */
+function nextHost(members: readonly Member[], leavingId: string): string | undefined {
+  return members
+    .filter((m) => m.kind !== 'bot' && m.memberId !== leavingId)
+    .sort(
+      (a, b) =>
+        Number(b.connected) - Number(a.connected) ||
+        Number(b.role === 'player') - Number(a.role === 'player') ||
+        (a.seat ?? Infinity) - (b.seat ?? Infinity),
+    )[0]?.memberId;
 }
 
 function freeSeat(room: RoomState): number | null {
@@ -89,6 +111,8 @@ export function newRoom(
 ): RoomState {
   return {
     code,
+    status: 'lobby',
+    startsAt: null,
     hostMemberId: memberId,
     settings,
     members: [
@@ -122,6 +146,14 @@ export function join(
   }
 
   let seat: number | null = null;
+  if (as === 'player' && room.status !== 'lobby') {
+    return fail(
+      'conflict',
+      room.status === 'countdown'
+        ? 'The market is about to open. You can watch this game.'
+        : 'This game has started. You can watch it.',
+    );
+  }
   if (as === 'player') {
     const problem = seatProblem(room, who.kind);
     if (problem) return problem;
@@ -145,6 +177,7 @@ export function takeSeat(room: RoomState, identityId: string): Outcome {
   const member = findByIdentity(room, identityId);
   if (!member) return NOT_A_MEMBER;
   if (member.role === 'player') return { ok: true, room };
+  if (room.status !== 'lobby') return LOBBY_ONLY();
   const problem = seatProblem(room, member.kind);
   if (problem) return problem;
   return { ok: true, room: replace(room, { ...member, role: 'player', seat: freeSeat(room) }) };
@@ -154,6 +187,7 @@ export function spectate(room: RoomState, identityId: string): Outcome {
   const member = findByIdentity(room, identityId);
   if (!member) return NOT_A_MEMBER;
   if (member.role === 'spectator') return { ok: true, room };
+  if (room.status !== 'lobby') return LOBBY_ONLY();
   if (spectators(room).length >= MAX_SPECTATORS) {
     return fail('conflict', 'This room already has the most spectators it allows.');
   }
@@ -168,22 +202,30 @@ function remove(room: RoomState, member: Member): Outcome {
   const members = room.members.filter((m) => m.memberId !== member.memberId);
   const people = members.filter((m) => m.kind !== 'bot');
   if (people.length === 0) return { ok: true, room: null, removed: member };
-  let { hostMemberId } = room;
-  if (hostMemberId === member.memberId) {
-    const bySeat = [...people].sort(
-      (a, b) =>
-        Number(b.connected) - Number(a.connected) ||
-        Number(b.role === 'player') - Number(a.role === 'player') ||
-        (a.seat ?? Infinity) - (b.seat ?? Infinity),
-    );
-    hostMemberId = bySeat[0]?.memberId ?? hostMemberId;
-  }
+  const hostMemberId =
+    room.hostMemberId === member.memberId
+      ? (nextHost(people, member.memberId) ?? room.hostMemberId)
+      : room.hostMemberId;
   return { ok: true, room: { ...room, hostMemberId, members }, removed: member };
 }
 
+/**
+ * Leaving. Once the market opens, a player keeps their seat in the game and is shown as away
+ * (a bot takes the seat over in a later M2 PR, G3); the host role passes on as usual.
+ */
 export function leave(room: RoomState, identityId: string): Outcome {
   const member = findByIdentity(room, identityId);
-  return member ? remove(room, member) : NOT_A_MEMBER;
+  if (!member) return NOT_A_MEMBER;
+  if (!gameOn(room) || member.role !== 'player') return remove(room, member);
+  const away = replace(room, { ...member, connected: false });
+  const hostMemberId =
+    room.hostMemberId === member.memberId
+      ? (nextHost(
+          away.members.filter((m) => m.connected),
+          member.memberId,
+        ) ?? room.hostMemberId)
+      : room.hostMemberId;
+  return { ok: true, room: { ...away, hostMemberId } };
 }
 
 export function kick(room: RoomState, byIdentityId: string, memberId: string): Outcome {
@@ -193,6 +235,9 @@ export function kick(room: RoomState, byIdentityId: string, memberId: string): O
   if (!target) return fail('not_found', 'That person has already left.');
   if (target.kind === 'bot')
     return fail('bad_request', 'Use Remove bot to take a bot off the table.');
+  if (gameOn(room) && target.role === 'player') {
+    return fail('conflict', 'Players can’t be removed once the market opens.');
+  }
   if (target.memberId === host.memberId)
     return fail('bad_request', 'Use Leave to leave your own room.');
   return remove(room, target);
@@ -221,6 +266,7 @@ export function addBot(
   names: readonly string[],
 ): Outcome {
   if (!hostOf(room, byIdentityId)) return fail('forbidden', 'Only the host can add bots.');
+  if (room.status !== 'lobby') return LOBBY_ONLY();
   const seat = freeSeat(room);
   if (seat === null) return fail('conflict', 'All seats are taken.');
   const taken = new Set(room.members.map((m) => m.name.toLowerCase()));
@@ -240,6 +286,7 @@ export function addBot(
 
 export function removeBot(room: RoomState, byIdentityId: string, memberId: string): Outcome {
   if (!hostOf(room, byIdentityId)) return fail('forbidden', 'Only the host can remove bots.');
+  if (room.status !== 'lobby') return LOBBY_ONLY();
   const target = room.members.find((m) => m.memberId === memberId);
   if (target?.kind !== 'bot') return fail('not_found', 'That bot has already gone.');
   return remove(room, target);
@@ -256,6 +303,7 @@ export function updateSettings(
   change: RoomSettingsUpdate,
 ): Outcome {
   if (!hostOf(room, byIdentityId)) return fail('forbidden', 'Only the host can change settings.');
+  if (room.status !== 'lobby') return LOBBY_ONLY();
   const parsed = roomSettingsSchema.safeParse({
     ...room.settings,
     ...change,
@@ -283,6 +331,58 @@ export function updateSettings(
   return { ok: true, room: { ...room, settings, members } };
 }
 
+/** "Open the Market": the host starts the countdown (G5); `startsAt` is when it ends. */
+export function startCountdown(room: RoomState, byIdentityId: string, startsAt: number): Outcome {
+  if (!hostOf(room, byIdentityId)) return fail('forbidden', 'Only the host can open the market.');
+  if (room.status !== 'lobby') return fail('conflict', 'The market is already opening.');
+  if (players(room).length < PLAYERS_MIN) {
+    return fail('conflict', 'At least 2 players need a seat. Add a bot or wait for a friend.');
+  }
+  return { ok: true, room: { ...room, status: 'countdown', startsAt } };
+}
+
+export function cancelCountdown(room: RoomState, byIdentityId: string): Outcome {
+  if (!hostOf(room, byIdentityId))
+    return fail('forbidden', 'Only the host can stop the countdown.');
+  if (room.status !== 'countdown') return fail('conflict', 'There’s no countdown to stop.');
+  return { ok: true, room: { ...room, status: 'lobby', startsAt: null } };
+}
+
+const STOPPED = (): Outcome => fail('conflict', 'That countdown was stopped.');
+
+/** The countdown ending at `startsAt` ran out and its game was created: the market is open. */
+export function openMarket(room: RoomState, startsAt: number): Outcome {
+  if (room.status !== 'countdown' || room.startsAt !== startsAt) return STOPPED();
+  return { ok: true, room: { ...room, status: 'playing', startsAt: null } };
+}
+
+/** The countdown ran out but no game could start (too few players left): back to the lobby. */
+export function abandonCountdown(room: RoomState, startsAt: number): Outcome {
+  if (room.status !== 'countdown' || room.startsAt !== startsAt) return STOPPED();
+  return { ok: true, room: { ...room, status: 'lobby', startsAt: null } };
+}
+
+/** The engine's settings and players for this room: player ids are member ids. */
+export function gameSetup(room: RoomState): { settings: GameSettings; players: PlayerSetup[] } {
+  const { periods, startingCash, houseRules } = room.settings;
+  const seated = players(room).sort((a, b) => (a.seat ?? 0) - (b.seat ?? 0));
+  return {
+    settings: { periods, startingCash, houseRules },
+    players: seated.map((m) => ({
+      id: m.memberId,
+      seat: m.seat ?? 0,
+      name: m.name,
+      isBot: m.kind === 'bot',
+    })),
+  };
+}
+
+/** Whose view of the game a socket gets: its seated member's id, or null to watch. */
+export function viewerOf(room: RoomState, identityId: string): string | null {
+  const member = findByIdentity(room, identityId);
+  return member?.role === 'player' ? member.memberId : null;
+}
+
 function memberView(room: RoomState, m: Member): RoomMemberView {
   return {
     memberId: m.memberId,
@@ -300,6 +400,8 @@ export function view(room: RoomState): RoomView {
   for (const m of players(room)) if (m.seat !== null) seats[m.seat] = memberView(room, m);
   return {
     code: room.code,
+    status: room.status,
+    startsAt: room.startsAt,
     settings: room.settings,
     seats,
     spectators: spectators(room).map((m) => memberView(room, m)),

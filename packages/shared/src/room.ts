@@ -30,6 +30,12 @@ export const TURN_SECONDS = [30, 45, 60, 90] as const;
 export const DEFAULT_TURN_SECONDS = 45;
 /** Rights offers, Chairman/Director withdrawals and Share Suspended always get this long (G1). */
 export const DECISION_SECONDS = 20;
+/** "Open the Market" counts down this long; the host can cancel it (G5). */
+export const COUNTDOWN_SECONDS = 3;
+
+/** lobby → countdown → playing → finished. Seats and settings change only in the lobby. */
+export const ROOM_STATUSES = ['lobby', 'countdown', 'playing', 'finished'] as const;
+export type RoomStatus = (typeof ROOM_STATUSES)[number];
 
 /** The engine's house rules (spec 4.10); limits come from the engine so the two never drift. */
 export const houseRulesSchema = z
@@ -126,6 +132,9 @@ export interface RoomMemberView {
 /** What every member and spectator of a room sees. Nothing in it is private to anyone. */
 export interface RoomView {
   code: string;
+  status: RoomStatus;
+  /** During the countdown: when the market opens (server clock, epoch ms). Otherwise null. */
+  startsAt: number | null;
   settings: RoomSettings;
   /** One entry per seat, in seat order; null is an empty seat. */
   seats: (RoomMemberView | null)[];

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { chatReportSchema, chatSendSchema, type ChatMessage } from './chat.js';
+import type { GameEventsMessage, GameStateMessage } from './game.js';
 import {
   roomAddBotSchema,
   roomCreateSchema,
@@ -67,6 +68,8 @@ export const clientEvents = {
   'room:updateSettings': roomUpdateSettingsSchema,
   'room:addBot': roomAddBotSchema,
   'room:removeBot': roomRemoveBotSchema,
+  'room:start': roomEmptySchema,
+  'room:cancelStart': roomEmptySchema,
   'chat:send': chatSendSchema,
   'chat:report': chatReportSchema,
 } as const;
@@ -79,6 +82,10 @@ export interface ServerToClientEvents {
   'room:state': (room: RoomView) => void;
   /** You are no longer in the room (kicked, or the room closed). */
   'room:removed': (reason: { reason: 'kicked' | 'closed' }) => void;
+  /** Your own view of the game: after it starts, after every change, and when you rejoin. */
+  'game:state': (message: GameStateMessage) => void;
+  /** What just happened in the game, projected for you. */
+  'game:events': (message: GameEventsMessage) => void;
   /** A new chat message in your room. */
   'chat:message': (message: ChatMessage) => void;
 }
@@ -99,6 +106,8 @@ export interface ClientToServerEvents {
   'room:updateSettings': Handler<'room:updateSettings', null>;
   'room:addBot': Handler<'room:addBot', null>;
   'room:removeBot': Handler<'room:removeBot', null>;
+  'room:start': Handler<'room:start', null>;
+  'room:cancelStart': Handler<'room:cancelStart', null>;
   'chat:send': Handler<'chat:send', ChatMessage>;
   'chat:report': Handler<'chat:report', null>;
 }

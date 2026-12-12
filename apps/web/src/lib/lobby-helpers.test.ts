@@ -16,6 +16,8 @@ const member = (name: string, extra: Partial<RoomMemberView> = {}): RoomMemberVi
 
 const room = (seats: (RoomMemberView | null)[], spectators: RoomMemberView[] = []): RoomView => ({
   code: 'AB2CD',
+  status: 'lobby',
+  startsAt: null,
   settings: roomSettingsSchema.parse({ maxSeats: 4 }),
   seats,
   spectators,

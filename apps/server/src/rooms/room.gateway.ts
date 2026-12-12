@@ -18,6 +18,9 @@ import {
   type Ack,
   type RoomJoined,
 } from '@stock-ex/shared';
+import { GameStore } from '../game/game-store.js';
+import { stateFor } from '../game/game-views.js';
+import { InFlight } from '../realtime/in-flight.js';
 import { LIMITS, RateLimitService } from '../realtime/rate-limit.js';
 import { badRequest, type GameServer, type GameSocket } from '../realtime/socket.gateway.js';
 import { ChatStore } from './chat-store.js';
@@ -26,12 +29,12 @@ import { newMemberId, newRoomCode, RoomStore } from './room-store.js';
 
 /** The Socket.IO room every member of a lobby is in; broadcasts go here. */
 export const roomChannel = (code: string) => `room:${code}`;
-const BAD_PAYLOAD = 'That message wasn’t in the expected format.';
+export const BAD_PAYLOAD = 'That message wasn’t in the expected format.';
 const TOO_MANY: Ack<never> = {
   ok: false,
   error: { code: 'rate_limited', message: 'You’ve made a lot of rooms and bots. Wait a minute.' },
 };
-const NOT_IN_ROOM: Ack<never> = {
+export const NOT_IN_ROOM: Ack<never> = {
   ok: false,
   error: { code: 'not_found', message: 'You aren’t in a room.' },
 };
@@ -51,6 +54,8 @@ export class RoomGateway implements OnGatewayDisconnect<GameSocket> {
     @Inject(RoomStore) private readonly store: RoomStore,
     @Inject(RateLimitService) private readonly limits: RateLimitService,
     @Inject(ChatStore) private readonly chat: ChatStore,
+    @Inject(GameStore) private readonly games: GameStore,
+    @Inject(InFlight) private readonly inFlight: InFlight,
   ) {}
 
   @SubscribeMessage('room:create')
@@ -142,7 +147,12 @@ export class RoomGateway implements OnGatewayDisconnect<GameSocket> {
     );
   }
 
-  async handleDisconnect(socket: GameSocket) {
+  handleDisconnect(socket: GameSocket) {
+    // Tracked so shutdown waits for it before closing Redis.
+    return this.inFlight.track(this.onDisconnect(socket));
+  }
+
+  private async onDisconnect(socket: GameSocket) {
     const code = socket.data.roomCode;
     if (!code) return;
     // Another tab of the same person may still be connected to this room.
@@ -193,6 +203,11 @@ export class RoomGateway implements OnGatewayDisconnect<GameSocket> {
     this.broadcast(room.code, room);
     const joined = rules.joinedAs(room, socket.data.identity.id);
     if (!joined) return NOT_IN_ROOM;
+    // Rejoining or refreshing mid-game: the game picks up where it is.
+    if (room.status === 'playing' || room.status === 'finished') {
+      const snapshot = await this.games.get(room.code);
+      if (snapshot) socket.emit('game:state', stateFor(snapshot, room, socket.data.identity.id));
+    }
     return { ok: true, data: { ...joined, chat: await this.chat.history(room.code) } };
   }
 
@@ -229,7 +244,7 @@ interface Schema<T> {
   safeParse(value: unknown): { success: true; data: T } | { success: false };
 }
 
-function parse<T>(schema: Schema<T>, payload: unknown): T | null {
+export function parse<T>(schema: Schema<T>, payload: unknown): T | null {
   const result = schema.safeParse(payload ?? {});
   return result.success ? result.data : null;
 }
@@ -242,6 +257,6 @@ function shuffled<T>(items: readonly T[]): T[] {
     .map(({ item }) => item);
 }
 
-function failure(outcome: rules.Outcome): Ack<never> {
+export function failure(outcome: rules.Outcome): Ack<never> {
   return outcome.ok ? NOT_IN_ROOM : { ok: false, error: outcome.error };
 }

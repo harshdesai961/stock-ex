@@ -3,14 +3,9 @@ import { Inject, Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from '@stock-ex/shared';
 import { Redis } from 'ioredis';
 import { SERVER_ENV, type ServerEnv } from '../config/env.js';
+import { KeyedQueue } from '../store/keyed-queue.js';
+import { KeyedStore } from '../store/keyed-store.js';
 import type { Outcome, RoomState } from './room-rules.js';
-
-/** Compare-and-set: write (or delete, if ARGV[2] is empty) only if nobody changed the room. */
-const CAS = `
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
-if ARGV[2] == '' then redis.call('DEL', KEYS[1]) else redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3]) end
-return 1`;
-const MAX_ATTEMPTS = 5;
 
 /** 5 characters from a 29-letter alphabet: about 20 million codes, picked with crypto. */
 export function newRoomCode(): string {
@@ -32,65 +27,40 @@ export function newMemberId(): string {
 @Injectable()
 export class RoomStore implements OnApplicationShutdown {
   private readonly redis: Redis;
-  private readonly ttl: number;
-  private readonly queues = new Map<string, Promise<unknown>>();
+  private readonly store: KeyedStore<RoomState>;
 
-  constructor(@Inject(SERVER_ENV) env: ServerEnv) {
+  constructor(
+    @Inject(SERVER_ENV) env: ServerEnv,
+    @Inject(KeyedQueue) private readonly queue: KeyedQueue,
+  ) {
     this.redis = new Redis(env.REDIS_URL, { maxRetriesPerRequest: 2 });
-    this.ttl = env.ROOM_TTL_SECONDS;
-  }
-
-  private key(code: string) {
-    return `stockex:room:${code}`;
+    this.store = new KeyedStore(this.redis, 'stockex:room:', env.ROOM_TTL_SECONDS, {
+      code: 'not_found',
+      message: 'That room doesn’t exist or has closed.',
+    });
   }
 
   /** Saves a brand-new room; false if the code is already in use. */
-  async create(room: RoomState): Promise<boolean> {
-    const result = await this.redis.set(
-      this.key(room.code),
-      JSON.stringify(room),
-      'EX',
-      this.ttl,
-      'NX',
-    );
-    return result === 'OK';
+  create(room: RoomState): Promise<boolean> {
+    return this.store.create(room.code, room);
   }
 
-  async get(code: string): Promise<RoomState | null> {
-    const raw = await this.redis.get(this.key(code));
-    return raw ? (JSON.parse(raw) as RoomState) : null;
+  get(code: string): Promise<RoomState | null> {
+    return this.store.get(code);
   }
 
-  /** Applies `rule` to the current room and saves the result, retrying if another server won. */
+  /** Applies `rule` in the room's queue and saves the result. */
   update(code: string, rule: (room: RoomState) => Outcome): Promise<Outcome> {
-    const previous = this.queues.get(code) ?? Promise.resolve();
-    const next = previous.then(() => this.apply(code, rule));
-    const tail = next.catch(() => undefined);
-    this.queues.set(code, tail);
-    void tail.then(() => {
-      if (this.queues.get(code) === tail) this.queues.delete(code);
-    });
-    return next;
+    return this.queue.run(code, () => this.change(code, rule));
   }
 
-  private async apply(code: string, rule: (room: RoomState) => Outcome): Promise<Outcome> {
-    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-      const raw = await this.redis.get(this.key(code));
-      if (!raw)
-        return {
-          ok: false,
-          error: { code: 'not_found', message: 'That room doesn’t exist or has closed.' },
-        };
-      const outcome = rule(JSON.parse(raw) as RoomState);
-      if (!outcome.ok) return outcome;
-      const written = outcome.room ? JSON.stringify(outcome.room) : '';
-      if ((await this.redis.eval(CAS, 1, this.key(code), raw, written, this.ttl)) === 1)
-        return outcome;
-    }
-    return {
-      ok: false,
-      error: { code: 'internal', message: 'The room is busy. Please try again.' },
-    };
+  /** Like `update`, for callers already running inside the room's queue. */
+  async change(code: string, rule: (room: RoomState) => Outcome): Promise<Outcome> {
+    const saved = await this.store.change<Outcome>(code, (room) => {
+      const outcome = rule(room);
+      return outcome.ok ? { ok: true, value: outcome.room, result: outcome } : outcome;
+    });
+    return saved.ok ? saved.result : saved;
   }
 
   async onApplicationShutdown() {

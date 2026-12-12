@@ -3,7 +3,11 @@ import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { SERVER_ENV, type ServerEnv } from './config/env.js';
 import { HealthController } from './health/health.controller.js';
+import { GameGateway } from './game/game.gateway.js';
+import { GameStore } from './game/game-store.js';
+import { DEFAULT_TIMING, GAME_TIMING, type GameTiming } from './game/timing.js';
 import { HealthService } from './health/health.service.js';
+import { InFlight } from './realtime/in-flight.js';
 import { RateLimitService } from './realtime/rate-limit.js';
 import { SocketAuthService } from './realtime/socket-auth.service.js';
 import { SocketGateway } from './realtime/socket.gateway.js';
@@ -11,11 +15,17 @@ import { ChatGateway } from './rooms/chat.gateway.js';
 import { ChatStore } from './rooms/chat-store.js';
 import { RoomGateway } from './rooms/room.gateway.js';
 import { RoomStore } from './rooms/room-store.js';
+import { KeyedQueue } from './store/keyed-queue.js';
+
+/** Test hooks, passed through DI rather than environment variables. */
+export interface AppOptions {
+  timing?: Partial<GameTiming>;
+}
 
 @Module({})
 export class AppModule {
   /** The environment is validated before Nest starts and handed in here, so DI never sees raw process.env. */
-  static forRoot(env: ServerEnv): DynamicModule {
+  static forRoot(env: ServerEnv, options: AppOptions = {}): DynamicModule {
     return {
       module: AppModule,
       imports: [
@@ -30,13 +40,19 @@ export class AppModule {
         // Real-time: token check, rate limits and the Socket.IO gateway (spec 6, 12.2).
         SocketAuthService,
         RateLimitService,
+        InFlight,
         SocketGateway,
         // Room lobby: live rooms in Redis, one change at a time per room (spec 6).
+        KeyedQueue,
         RoomStore,
         RoomGateway,
         // Table chat: recent history per room and a report queue (spec 6).
         ChatStore,
         ChatGateway,
+        // Games: snapshots in Redis, the start countdown and per-socket views.
+        { provide: GAME_TIMING, useValue: { ...DEFAULT_TIMING, ...options.timing } },
+        GameStore,
+        GameGateway,
       ],
     };
   }
