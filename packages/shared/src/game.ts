@@ -20,11 +20,19 @@ export interface GameTimerView {
   totalSeconds: number;
 }
 
+/**
+ * Who plays a seat: its owner, a bot member, or a Medium bot standing in for an owner who left,
+ * dropped for over GRACE_SECONDS, or timed out IDLE_TIMEOUTS_TO_AFK times in a row (G3, G4).
+ */
+export type SeatControl = 'human' | 'bot' | 'afk';
+
 /** `game:state`: your own view of the game (spectators get the view with every hand hidden). */
 export interface GameStateMessage {
   view: PlayerView;
   /** Null when nobody is waited on (Game Over). */
   timer: GameTimerView | null;
+  /** By player id, for the table's AFK badges. */
+  control: Record<string, SeatControl>;
 }
 
 /**

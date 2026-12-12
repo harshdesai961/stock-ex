@@ -18,8 +18,10 @@ import {
   type Ack,
   type RoomJoined,
 } from '@stock-ex/shared';
+import { GameQueue } from '../game/game-queue.js';
 import { GameStore } from '../game/game-store.js';
 import { stateFor, viewerChannel } from '../game/game-views.js';
+import { GAME_TIMING, type GameTiming } from '../game/timing.js';
 import { InFlight } from '../realtime/in-flight.js';
 import { LIMITS, RateLimitService } from '../realtime/rate-limit.js';
 import { badRequest, type GameServer, type GameSocket } from '../realtime/socket.gateway.js';
@@ -29,6 +31,8 @@ import { newMemberId, newRoomCode, RoomStore } from './room-store.js';
 
 /** The Socket.IO room every member of a lobby is in; broadcasts go here. */
 export const roomChannel = (code: string) => `room:${code}`;
+/** Every tab of one member, on any server, so a kick reaches them all without asking around. */
+const memberChannel = (code: string, memberId: string) => `member:${code}:${memberId}`;
 export const BAD_PAYLOAD = 'That message wasn’t in the expected format.';
 const TOO_MANY: Ack<never> = {
   ok: false,
@@ -55,6 +59,8 @@ export class RoomGateway implements OnGatewayDisconnect<GameSocket> {
     @Inject(RateLimitService) private readonly limits: RateLimitService,
     @Inject(ChatStore) private readonly chat: ChatStore,
     @Inject(GameStore) private readonly games: GameStore,
+    @Inject(GameQueue) private readonly jobs: GameQueue,
+    @Inject(GAME_TIMING) private readonly timing: GameTiming,
     @Inject(InFlight) private readonly inFlight: InFlight,
   ) {}
 
@@ -66,7 +72,7 @@ export class RoomGateway implements OnGatewayDisconnect<GameSocket> {
     if (!(await this.allowNew(identity.id))) return TOO_MANY;
     await this.leaveCurrent(socket);
     for (let attempt = 0; attempt < 5; attempt++) {
-      const room = rules.newRoom(newRoomCode(), identity, input.settings, newMemberId());
+      const room = rules.newRoom(newRoomCode(), identity, input.settings, newMemberId(), socket.id);
       if (await this.store.create(room)) return this.enter(socket, room);
     }
     this.logger.error('could not find a free room code');
@@ -79,7 +85,7 @@ export class RoomGateway implements OnGatewayDisconnect<GameSocket> {
     if (!input) return badRequest('Check the room code and try again.');
     if (socket.data.roomCode !== input.code) await this.leaveCurrent(socket);
     const outcome = await this.store.update(input.code, (room) =>
-      rules.join(room, socket.data.identity, input.as, newMemberId()),
+      rules.join(room, socket.data.identity, input.as, newMemberId(), socket.id),
     );
     return outcome.ok && outcome.room ? this.enter(socket, outcome.room) : failure(outcome);
   }
@@ -112,7 +118,7 @@ export class RoomGateway implements OnGatewayDisconnect<GameSocket> {
       rules.kick(room, socket.data.identity.id, input.memberId),
     );
     if (!outcome.ok) return failure(outcome);
-    if (outcome.removed) await this.evict(code, outcome.removed.identityId);
+    if (outcome.removed) this.evict(code, outcome.removed.memberId);
     this.broadcast(code, outcome.room);
     return { ok: true, data: null };
   }
@@ -152,18 +158,26 @@ export class RoomGateway implements OnGatewayDisconnect<GameSocket> {
     return this.inFlight.track(this.onDisconnect(socket));
   }
 
+  /**
+   * The room keeps each person's socket ids, so this needs no round trip to the other servers:
+   * if another tab is still open, only this socket is forgotten.
+   */
   private async onDisconnect(socket: GameSocket) {
     const code = socket.data.roomCode;
     if (!code) return;
-    // Another tab of the same person may still be connected to this room.
-    const others = await this.server.in(roomChannel(code)).fetchSockets();
-    if (others.some((s) => s.id !== socket.id && s.data.identity.id === socket.data.identity.id)) {
-      return;
-    }
     const outcome = await this.store.update(code, (room) =>
-      rules.disconnect(room, socket.data.identity.id),
+      rules.disconnect(room, socket.data.identity.id, socket.id, Date.now()),
     );
-    if (outcome.ok) this.broadcast(code, outcome.room);
+    if (!outcome.ok) return;
+    this.broadcast(code, outcome.room);
+    // The timer keeps running meanwhile (G2); a bot takes the seat if they aren't back in time.
+    if (outcome.away) await this.awayJob(code, outcome.away, this.timing.graceMs);
+  }
+
+  private awayJob(code: string, away: rules.Away, delayMs: number) {
+    return this.jobs.add({ kind: 'afk', code, ...away }, delayMs).catch((error: unknown) => {
+      this.logger.error({ code, error }, 'could not schedule the away check');
+    });
   }
 
   private async change(
@@ -211,6 +225,12 @@ export class RoomGateway implements OnGatewayDisconnect<GameSocket> {
     this.broadcast(room.code, room);
     const joined = rules.joinedAs(room, socket.data.identity.id);
     if (!joined) return NOT_IN_ROOM;
+    const tabs = memberChannel(room.code, joined.you.memberId);
+    if (socket.data.memberChannel && socket.data.memberChannel !== tabs) {
+      await socket.leave(socket.data.memberChannel);
+    }
+    await socket.join(tabs);
+    socket.data.memberChannel = tabs;
     // Rejoining or refreshing mid-game: the game picks up where it is.
     if (room.status === 'playing' || room.status === 'finished') {
       const snapshot = await this.games.get(room.code);
@@ -224,23 +244,36 @@ export class RoomGateway implements OnGatewayDisconnect<GameSocket> {
     if (!code) return;
     socket.data.roomCode = undefined;
     await socket.leave(roomChannel(code));
-    if (socket.data.viewerChannel) await socket.leave(socket.data.viewerChannel);
+    for (const channel of [socket.data.viewerChannel, socket.data.memberChannel]) {
+      if (channel) await socket.leave(channel);
+    }
     socket.data.viewerChannel = undefined;
+    socket.data.memberChannel = undefined;
     const outcome = await this.store.update(code, (room) =>
-      rules.leave(room, socket.data.identity.id),
+      rules.leave(room, socket.data.identity.id, Date.now()),
     );
-    if (outcome.ok) this.broadcast(code, outcome.room);
+    if (!outcome.ok) return;
+    this.broadcast(code, outcome.room);
+    // Leaving mid-game hands the seat to a bot at once (G3).
+    if (outcome.away) await this.awayJob(code, outcome.away, 0);
   }
 
-  /** Removes every socket of a kicked person, on any server instance. */
-  private async evict(code: string, identityId: string) {
-    const sockets = await this.server.in(roomChannel(code)).fetchSockets();
-    for (const s of sockets.filter((s) => s.data.identity.id === identityId)) {
-      s.emit('room:removed', { reason: 'kicked' });
-      s.leave(roomChannel(code));
-      if (s.data.viewerChannel) s.leave(s.data.viewerChannel);
-      s.data.roomCode = undefined;
-    }
+  /**
+   * Takes every tab of a kicked member out of the room's channels, on every server, through
+   * their member channel (no round trip to the other servers). A tab that keeps the room code
+   * finds itself no longer a member on its next message.
+   */
+  private evict(code: string, memberId: string) {
+    const tabs = memberChannel(code, memberId);
+    this.server.to(tabs).emit('room:removed', { reason: 'kicked' });
+    this.server
+      .in(tabs)
+      .socketsLeave([
+        roomChannel(code),
+        viewerChannel(code, null),
+        viewerChannel(code, memberId),
+        tabs,
+      ]);
   }
 
   /** Tells the room about a change; a closed room (null) also loses its chat history. */

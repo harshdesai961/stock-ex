@@ -1,5 +1,6 @@
 import { Inject, Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import type { GameState, LogEntry, RngState, Waiting } from '@stock-ex/engine';
+import type { SeatControl } from '@stock-ex/shared';
 import { Redis } from 'ioredis';
 import { SERVER_ENV, type ServerEnv } from '../config/env.js';
 import { KeyedStore } from '../store/keyed-store.js';
@@ -30,16 +31,19 @@ export interface GameTimer {
   totalMs: number;
 }
 
-/** A bot seat's generator, saved after every move so its choices replay exactly. */
-export interface BotSeat {
+/** Who plays a seat, and the state a bot needs to play it. */
+export interface Seat {
   memberId: string;
+  control: SeatControl;
+  /** The seat's bot generator, saved after every bot move so its choices replay exactly. */
   rng: RngState;
+  /** The owner's timeouts in a row (G4); a move of theirs resets it. */
+  idle: number;
 }
 
 /**
  * Everything the server keeps about a running game (docs/GAME_SERVER_PLAN.md 4.2). Secret: only
- * `projectForPlayer` views of `state` ever leave the server. Seat control (AFK) joins this
- * in M2 PR 6.
+ * `projectForPlayer` views of `state` ever leave the server.
  */
 export interface GameSnapshot {
   /** Random id, for logs and (M4) the database. */
@@ -52,7 +56,8 @@ export interface GameSnapshot {
   clock: GameClock;
   /** Null once nobody is waited on (Game Over). */
   timer: GameTimer | null;
-  bots: BotSeat[];
+  /** One per player, in seat order. Every seat has a generator, so a bot can take any over. */
+  seats: Seat[];
 }
 
 /** Game snapshots in Redis at `stockex:game:<room code>`, with the room's TTL. */

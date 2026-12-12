@@ -83,9 +83,7 @@ rematch.
 | `gameId` | Random id, for logs and (M4) the database |
 | `state` | The engine `GameState` (secret, never sent as is) |
 | `log` | Accepted `LogEntry[]` in order, so `replay` can rebuild or check the game |
-| `control` | Per seat: `human`, `bot` (a bot member) or `afk` (Medium bot playing for a human) |
-| `idleStreak` | Timeouts in a row per human seat (G4) |
-| `botRng` | Each bot seat's `RngState`, so bot choices replay exactly |
+| `seats` | Per seat: `control` (`human`, `bot` for a bot member, or `afk` for a Medium bot playing for a human), its bot `RngState` (every seat has one, so a bot can take any seat over and its choices replay exactly) and the owner's `idle` streak (G4) |
 | `timer` | The current wait: kind, players, deadline (epoch ms) and length, for clients and restart recovery |
 | `clock` | Turn, decision and bot-delay times, fixed when the game starts |
 | `recentActions` | The last 200 `actionId`s with their replies, for idempotency |
@@ -181,15 +179,24 @@ The worker runs inside the game server. The M6 AI worker uses its own queue.
 
 | Event | What happens |
 |---|---|
-| Socket drops mid-game | Member marked disconnected; an `afk` job is set for +60 s. The timer keeps running (G2). |
-| Back within 60 s | `room:join` returns the room and `game:state`; the `afk` job is dropped; the seat stays human. |
-| Not back after 60 s | The seat becomes `afk`; a Medium bot plays it, with the AFK badge in `room:state`. |
+| Socket drops mid-game | If it was their last tab, the member is marked away with the time (`awaySince`) and an `afk` job is set for +60 s. The timer keeps running (G2). |
+| Back within 60 s | `room:join` returns the room and `game:state` and clears `awaySince`, so the `afk` job finds them back and does nothing; the seat stays human. |
+| Not back after 60 s | The seat becomes `afk`; a Medium bot plays it, with the AFK badge in `game:state`'s `control`. |
 | Leave mid-game | The member stays on the seat list as away; the seat becomes `afk` at once (G3). |
 | 3 timeouts in a row | The seat becomes `afk` (G4). |
 | `game:takeBackControl` | The player's own seat only: back to `human`, idle streak reset. |
 | Host leaves mid-game | Host passes to the next connected person, as in the lobby today. |
 
 Spectators who drop are removed, as today.
+
+**Tabs without a round trip.** The room keeps each member's open socket ids, so a disconnect
+knows whether another tab is still open without asking the other servers (`fetchSockets()`
+waited up to 5 seconds when one had gone; changed in M2 PR 6). A kick reaches every tab through
+the member's own channel, `member:<code>:<memberId>`. A server that crashes leaves its socket ids
+behind, so such a player looks connected; the idle streak (G4) still hands their seat to a bot.
+
+The AFK badge travels in `game:state` (`control`, by player id) rather than `room:state`: it
+belongs to the game, and a rejoin gets it with the state.
 
 ### 5.6 Game over and rematch
 

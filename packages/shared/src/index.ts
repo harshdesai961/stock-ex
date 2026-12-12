@@ -24,12 +24,15 @@ export {
   type GameMoveResult,
   type GameStateMessage,
   type GameTimerView,
+  type SeatControl,
 } from './game.js';
 export { gameJobSchema, type GameJob } from './jobs.js';
 export {
   BOT_NAMES,
   COUNTDOWN_SECONDS,
   DECISION_SECONDS,
+  GRACE_SECONDS,
+  IDLE_TIMEOUTS_TO_AFK,
   DEFAULT_TURN_SECONDS,
   MAX_SEATS,
   MAX_SPECTATORS,

@@ -24,6 +24,7 @@ export function stateFor(snapshot: GameSnapshot, viewer: string | null): GameSta
       deadline: timer.deadline,
       totalSeconds: timer.totalMs / 1000,
     },
+    control: Object.fromEntries(snapshot.seats.map((s) => [s.memberId, s.control])),
   };
 }
 

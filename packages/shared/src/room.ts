@@ -32,6 +32,10 @@ export const DEFAULT_TURN_SECONDS = 45;
 export const DECISION_SECONDS = 20;
 /** "Open the Market" counts down this long; the host can cancel it (G5). */
 export const COUNTDOWN_SECONDS = 3;
+/** A player who drops mid-game keeps their seat this long before a bot plays it (G2). */
+export const GRACE_SECONDS = 60;
+/** Timeouts in a row before a bot plays the seat (G4). */
+export const IDLE_TIMEOUTS_TO_AFK = 3;
 
 /** lobby → countdown → playing → finished. Seats and settings change only in the lobby. */
 export const ROOM_STATUSES = ['lobby', 'countdown', 'playing', 'finished'] as const;

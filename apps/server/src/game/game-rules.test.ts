@@ -15,6 +15,7 @@ import {
   botMove,
   nextTimer,
   RECENT_MOVES,
+  setControl,
   type MoveOutcome,
 } from './game-rules.js';
 import type { GameClock, GameSnapshot } from './game-store.js';
@@ -39,8 +40,30 @@ function fresh(): GameSnapshot {
     recent: [],
     clock: CLOCK,
     timer: nextTimer(null, null, created.state, { clock: CLOCK }, NOW),
-    bots: [{ memberId: 'm_bbbbbbbbbbbb', rng: Rng.fromSeed('cd'.repeat(16)).snapshot() }],
+    seats: players.map((p) => ({
+      memberId: p.id,
+      control: p.isBot ? 'bot' : 'human',
+      rng: Rng.fromSeed('cd'.repeat(16)).snapshot(),
+      idle: 0,
+    })),
   };
+}
+
+const HUMAN = 'm_aaaaaaaaaaaa';
+const BOT = 'm_bbbbbbbbbbbb';
+const seatOf = (snapshot: GameSnapshot, id: string) =>
+  snapshot.seats.find((s) => s.memberId === id);
+
+/** Lets timers run out until `id` is to move. */
+function untilTurnOf(snapshot: GameSnapshot, id: string): GameSnapshot {
+  let current = snapshot;
+  while (waitingFor(current.state)?.playerIds[0] !== id) {
+    const bot = waitingFor(current.state)?.playerIds[0] === BOT;
+    current = accepted(
+      bot ? botMove(current, BOT, 'easy', NOW) : applyTimer(current, current.state.version, NOW),
+    ).snapshot;
+  }
+  return current;
 }
 
 /** Who must move now, and a legal move for them. */
@@ -100,13 +123,20 @@ describe('applyMove', () => {
 
   it('refuses spectators, the wrong player and stale versions with typed errors', () => {
     const snapshot = fresh();
-    const { mover, other, action } = turn(snapshot.state);
+    const { mover, action } = turn(snapshot.state);
     const move = { actionId: 'move-0003', version: 0, action };
     expect(applyMove(snapshot, null, move, NOW)).toMatchObject({
       ok: false,
       error: { code: 'forbidden' },
     });
-    expect(applyMove(snapshot, other, move, NOW)).toMatchObject({
+    // A person moving on someone else's turn (here, the bot's).
+    const botTurn = untilTurnOf(snapshot, BOT);
+    const early = {
+      actionId: 'move-0005',
+      version: botTurn.state.version,
+      action: { type: 'PASS' } as const,
+    };
+    expect(applyMove(botTurn, HUMAN, early, NOW)).toMatchObject({
       ok: false,
       error: { code: 'forbidden', engineCode: 'NOT_YOUR_TURN' },
     });
@@ -189,21 +219,78 @@ describe('timers', () => {
 
 describe('botMove', () => {
   it('moves the bot from its own view and saves its generator', () => {
-    let snapshot = fresh();
-    // Pass human turns until the bot is to move.
-    while (waitingFor(snapshot.state)?.playerIds[0] !== 'm_bbbbbbbbbbbb') {
-      snapshot = accepted(applyTimer(snapshot, snapshot.state.version, NOW)).snapshot;
-    }
-    const done = accepted(botMove(snapshot, 'm_bbbbbbbbbbbb', 'easy', NOW));
-    expect(done.snapshot.log.at(-1)).toMatchObject({ kind: 'ACTION', playerId: 'm_bbbbbbbbbbbb' });
-    expect(done.snapshot.bots[0]?.rng).not.toEqual(snapshot.bots[0]?.rng);
+    const snapshot = untilTurnOf(fresh(), BOT);
+    const done = accepted(botMove(snapshot, BOT, 'easy', NOW));
+    expect(done.snapshot.log.at(-1)).toMatchObject({ kind: 'ACTION', playerId: BOT });
+    expect(seatOf(done.snapshot, BOT)?.rng).not.toEqual(seatOf(snapshot, BOT)?.rng);
   });
 
-  it('refuses a seat with no bot, and a bot that is not being waited on', () => {
-    const snapshot = fresh();
-    expect(botMove(snapshot, 'm_aaaaaaaaaaaa', 'easy', NOW).ok).toBe(false);
-    if (waitingFor(snapshot.state)?.playerIds[0] !== 'm_bbbbbbbbbbbb') {
-      expect(botMove(snapshot, 'm_bbbbbbbbbbbb', 'easy', NOW).ok).toBe(false);
+  it('refuses a seat a person is playing, and a bot that is not being waited on', () => {
+    const snapshot = untilTurnOf(fresh(), HUMAN);
+    expect(botMove(snapshot, HUMAN, 'easy', NOW)).toMatchObject({ ok: false });
+    expect(botMove(snapshot, BOT, 'easy', NOW)).toMatchObject({
+      ok: false,
+      error: { code: 'conflict' },
+    });
+  });
+
+  it('plays for an away player once their seat is handed over', () => {
+    const away = setControl(untilTurnOf(fresh(), HUMAN), HUMAN, 'afk');
+    if (!away) throw new Error('no change');
+    const done = accepted(botMove(away, HUMAN, 'medium', NOW));
+    expect(done.snapshot.log.at(-1)).toMatchObject({ kind: 'ACTION', playerId: HUMAN });
+  });
+});
+
+describe('seat control', () => {
+  it('hands an idle seat to a bot after 3 timeouts in a row (G4)', () => {
+    let snapshot = untilTurnOf(fresh(), HUMAN);
+    for (let n = 1; n <= 3; n++) {
+      expect(seatOf(snapshot, HUMAN)).toMatchObject({ control: 'human', idle: n - 1 });
+      snapshot = accepted(applyTimer(snapshot, snapshot.state.version, NOW)).snapshot;
+      snapshot = untilTurnOf(snapshot, n < 3 ? HUMAN : BOT);
     }
+    expect(seatOf(snapshot, HUMAN)?.control).toBe('afk');
+    expect(seatOf(snapshot, BOT)).toMatchObject({ control: 'bot', idle: 0 });
+  });
+
+  it('resets the idle streak when the player moves', () => {
+    let snapshot = untilTurnOf(fresh(), HUMAN);
+    snapshot = untilTurnOf(
+      accepted(applyTimer(snapshot, snapshot.state.version, NOW)).snapshot,
+      HUMAN,
+    );
+    expect(seatOf(snapshot, HUMAN)?.idle).toBe(1);
+    const { action } = turn(snapshot.state);
+    const move = { actionId: 'move-0009', version: snapshot.state.version, action };
+    expect(seatOf(accepted(applyMove(snapshot, HUMAN, move, NOW)).snapshot, HUMAN)?.idle).toBe(0);
+  });
+
+  it("refuses the owner's own moves while a bot plays their seat, but answers resends", () => {
+    const before = untilTurnOf(fresh(), HUMAN);
+    const { action } = turn(before.state);
+    const move = { actionId: 'move-0010', version: before.state.version, action };
+    const away = setControl(before, HUMAN, 'afk');
+    if (!away) throw new Error('no change');
+    expect(applyMove(away, HUMAN, move, NOW)).toMatchObject({
+      ok: false,
+      error: { code: 'forbidden' },
+    });
+    const done = accepted(applyMove(before, HUMAN, move, NOW));
+    const later = setControl(done.snapshot, HUMAN, 'afk');
+    if (!later) throw new Error('no change');
+    expect(accepted(applyMove(later, HUMAN, move, NOW)).resend).toBe(true);
+  });
+
+  it('gives a seat back to its owner, and changes nothing that is already so', () => {
+    const snapshot = fresh();
+    expect(setControl(snapshot, HUMAN, 'human')).toBeNull();
+    expect(setControl(snapshot, BOT, 'afk')).toBeNull();
+    const away = setControl(snapshot, HUMAN, 'afk');
+    expect(away && seatOf(away, HUMAN)?.control).toBe('afk');
+    const back =
+      away &&
+      setControl({ ...away, seats: away.seats.map((s) => ({ ...s, idle: 2 })) }, HUMAN, 'human');
+    expect(back && seatOf(back, HUMAN)).toMatchObject({ control: 'human', idle: 0 });
   });
 });

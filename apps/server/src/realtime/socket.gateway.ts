@@ -28,6 +28,8 @@ export interface SocketData {
   roomCode?: string | undefined;
   /** The game channel for this socket's seat (or for watching) in that room. */
   viewerChannel?: string | undefined;
+  /** This member's channel, shared by all their tabs. */
+  memberChannel?: string | undefined;
 }
 
 export type GameServer = Server<ClientToServerEvents, ServerToClientEvents, never, SocketData>;

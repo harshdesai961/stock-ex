@@ -81,6 +81,7 @@ export const clientEvents = {
   'room:cancelStart': roomEmptySchema,
   'game:action': gameActionSchema,
   'game:decision': gameDecisionSchema,
+  'game:takeBackControl': roomEmptySchema,
   'chat:send': chatSendSchema,
   'chat:report': chatReportSchema,
 } as const;
@@ -121,6 +122,7 @@ export interface ClientToServerEvents {
   'room:cancelStart': Handler<'room:cancelStart', null>;
   'game:action': Handler<'game:action', GameMoveResult>;
   'game:decision': Handler<'game:decision', GameMoveResult>;
+  'game:takeBackControl': Handler<'game:takeBackControl', null>;
   'chat:send': Handler<'chat:send', ChatMessage>;
   'chat:report': Handler<'chat:report', null>;
 }

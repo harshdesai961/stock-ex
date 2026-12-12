@@ -26,6 +26,8 @@ export function jobId(job: GameJob): string {
       return `${job.code}.${job.version}.timeout`;
     case 'bot':
       return `${job.code}.${job.version}.bot.${job.playerId}`;
+    case 'afk':
+      return `${job.code}.afk.${job.memberId}.${job.since}`;
   }
 }
 

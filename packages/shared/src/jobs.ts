@@ -23,5 +23,14 @@ export const gameJobSchema = z.discriminatedUnion('kind', [
   z
     .object({ kind: z.literal('bot'), code: roomCodeSchema, version, playerId: memberIdSchema })
     .strict(),
+  /** A seated player went away at `since`; if they still are, a bot takes the seat (G2, G3). */
+  z
+    .object({
+      kind: z.literal('afk'),
+      code: roomCodeSchema,
+      memberId: memberIdSchema,
+      since: z.number().int(),
+    })
+    .strict(),
 ]);
 export type GameJob = z.infer<typeof gameJobSchema>;
