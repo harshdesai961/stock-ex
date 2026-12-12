@@ -1,10 +1,13 @@
 import { z } from 'zod';
 import { chatReportSchema, chatSendSchema, type ChatMessage } from './chat.js';
 import {
+  roomAddBotSchema,
   roomCreateSchema,
   roomEmptySchema,
   roomJoinSchema,
   roomKickSchema,
+  roomRemoveBotSchema,
+  roomUpdateSettingsSchema,
   type RoomJoined,
   type RoomView,
 } from './room.js';
@@ -61,6 +64,9 @@ export const clientEvents = {
   'room:spectate': roomEmptySchema,
   'room:leave': roomEmptySchema,
   'room:kick': roomKickSchema,
+  'room:updateSettings': roomUpdateSettingsSchema,
+  'room:addBot': roomAddBotSchema,
+  'room:removeBot': roomRemoveBotSchema,
   'chat:send': chatSendSchema,
   'chat:report': chatReportSchema,
 } as const;
@@ -90,6 +96,9 @@ export interface ClientToServerEvents {
   'room:spectate': Handler<'room:spectate', RoomJoined>;
   'room:leave': Handler<'room:leave', null>;
   'room:kick': Handler<'room:kick', null>;
+  'room:updateSettings': Handler<'room:updateSettings', null>;
+  'room:addBot': Handler<'room:addBot', null>;
+  'room:removeBot': Handler<'room:removeBot', null>;
   'chat:send': Handler<'chat:send', ChatMessage>;
   'chat:report': Handler<'chat:report', null>;
 }

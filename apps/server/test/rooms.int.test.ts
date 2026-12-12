@@ -198,4 +198,64 @@ describe('rooms', () => {
       error: { code: 'not_found' },
     });
   });
+
+  it('lets only the host add and remove bots, and tells the room', async () => {
+    const { host, code } = await openRoom(3);
+    const other = await client();
+    data(await send<RoomJoined>(other, 'room:join', { code }));
+    expect(await send(other, 'room:addBot', { level: 'easy' })).toMatchObject({
+      ok: false,
+      error: { code: 'forbidden' },
+    });
+    const added = nextState(other);
+    data(await send(host, 'room:addBot', { level: 'hard' }));
+    const bot = (await added).seats[2];
+    expect(bot).toMatchObject({ kind: 'bot', botLevel: 'hard', isHost: false, connected: true });
+    expect(await send(host, 'room:addBot', {})).toMatchObject({ error: { code: 'conflict' } });
+    const removed = nextState(other);
+    data(await send(host, 'room:removeBot', { memberId: bot?.memberId }));
+    expect((await removed).seats[2]).toBeNull();
+  });
+
+  it('seats exactly one of two bots racing for the last seat, across two servers', async () => {
+    // The host has a tab on each server instance; one other player leaves a single free seat.
+    const hostIdentity = { kind: 'guest' as const, id: newGuestId(), name: `H${++names}` };
+    const tabA = await client(hostIdentity);
+    const tabB = await client(hostIdentity, baseUrl2);
+    const second = await client(guest(), baseUrl2);
+    const room = data(await send<RoomJoined>(tabA, 'room:create', { settings: { maxSeats: 3 } }));
+    data(await send<RoomJoined>(tabB, 'room:join', { code: room.room.code }));
+    data(await send<RoomJoined>(second, 'room:join', { code: room.room.code }));
+    const replies = await Promise.all([
+      send(tabA, 'room:addBot', {}),
+      send(tabB, 'room:addBot', {}),
+    ]);
+    expect(replies.filter((r) => r.ok)).toHaveLength(1);
+    expect(replies.find((r) => !r.ok)).toMatchObject({ error: { code: 'conflict' } });
+  });
+
+  it('lets the host change settings, refuses others and bad values', async () => {
+    const { host, code } = await openRoom(4);
+    const other = await client();
+    data(await send<RoomJoined>(other, 'room:join', { code }));
+    expect(await send(other, 'room:updateSettings', { periods: 3 })).toMatchObject({
+      error: { code: 'forbidden' },
+    });
+    expect(await send(host, 'room:updateSettings', { turnSeconds: 40 })).toMatchObject({
+      error: { code: 'bad_request' },
+    });
+    const changed = nextState(other);
+    data(
+      await send(host, 'room:updateSettings', {
+        periods: 3,
+        turnSeconds: 60,
+        houseRules: { currencyMode: 'scaled' },
+      }),
+    );
+    expect((await changed).settings).toMatchObject({
+      periods: 3,
+      turnSeconds: 60,
+      houseRules: { currencyMode: 'scaled', debentureRedeemPrice: 'opening' },
+    });
+  });
 });

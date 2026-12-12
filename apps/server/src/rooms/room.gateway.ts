@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { Inject, Logger } from '@nestjs/common';
 import {
   type OnGatewayDisconnect,
@@ -6,10 +7,14 @@ import {
   WebSocketServer,
 } from '@nestjs/websockets';
 import {
+  BOT_NAMES,
+  roomAddBotSchema,
   roomCreateSchema,
   roomEmptySchema,
   roomJoinSchema,
   roomKickSchema,
+  roomRemoveBotSchema,
+  roomUpdateSettingsSchema,
   type Ack,
   type RoomJoined,
 } from '@stock-ex/shared';
@@ -22,13 +27,18 @@ import { newMemberId, newRoomCode, RoomStore } from './room-store.js';
 /** The Socket.IO room every member of a lobby is in; broadcasts go here. */
 export const roomChannel = (code: string) => `room:${code}`;
 const BAD_PAYLOAD = 'That message wasn’t in the expected format.';
+const TOO_MANY: Ack<never> = {
+  ok: false,
+  error: { code: 'rate_limited', message: 'You’ve made a lot of rooms and bots. Wait a minute.' },
+};
 const NOT_IN_ROOM: Ack<never> = {
   ok: false,
   error: { code: 'not_found', message: 'You aren’t in a room.' },
 };
 
 /**
- * Room lobby events (spec 6): create, join by code, take a seat or watch, leave, kick.
+ * Room lobby events (spec 6): create, join by code, take a seat or watch, leave, kick, and the
+ * host's settings and bots.
  * Identity always comes from `socket.data.identity` (set by the auth middleware); payloads
  * only ever name a room code or an opaque member id.
  */
@@ -48,12 +58,7 @@ export class RoomGateway implements OnGatewayDisconnect<GameSocket> {
     const input = parse(roomCreateSchema, payload);
     if (!input) return badRequest(BAD_PAYLOAD);
     const { identity } = socket.data;
-    if (!(await this.limits.allow(`room:create:${identity.id}`, LIMITS.roomsPerUser))) {
-      return {
-        ok: false,
-        error: { code: 'rate_limited', message: 'You’ve made a lot of rooms. Wait a minute.' },
-      };
-    }
+    if (!(await this.allowNew(identity.id))) return TOO_MANY;
     await this.leaveCurrent(socket);
     for (let attempt = 0; attempt < 5; attempt++) {
       const room = rules.newRoom(newRoomCode(), identity, input.settings, newMemberId());
@@ -107,6 +112,36 @@ export class RoomGateway implements OnGatewayDisconnect<GameSocket> {
     return { ok: true, data: null };
   }
 
+  @SubscribeMessage('room:updateSettings')
+  async updateSettings(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
+    const input = parse(roomUpdateSettingsSchema, payload);
+    if (!input) return badRequest('Those settings aren’t allowed.');
+    return this.hostChange(socket, (room, identityId) =>
+      rules.updateSettings(room, identityId, input),
+    );
+  }
+
+  @SubscribeMessage('room:addBot')
+  async addBot(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
+    const input = parse(roomAddBotSchema, payload);
+    if (!input) return badRequest(BAD_PAYLOAD);
+    if (!socket.data.roomCode) return NOT_IN_ROOM;
+    if (!(await this.allowNew(socket.data.identity.id))) return TOO_MANY;
+    const names = shuffled(BOT_NAMES);
+    return this.hostChange(socket, (room, identityId) =>
+      rules.addBot(room, identityId, input.level, newMemberId(), names),
+    );
+  }
+
+  @SubscribeMessage('room:removeBot')
+  async removeBot(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
+    const input = parse(roomRemoveBotSchema, payload);
+    if (!input) return badRequest(BAD_PAYLOAD);
+    return this.hostChange(socket, (room, identityId) =>
+      rules.removeBot(room, identityId, input.memberId),
+    );
+  }
+
   async handleDisconnect(socket: GameSocket) {
     const code = socket.data.roomCode;
     if (!code) return;
@@ -131,6 +166,24 @@ export class RoomGateway implements OnGatewayDisconnect<GameSocket> {
     if (!code) return NOT_IN_ROOM;
     const outcome = await this.store.update(code, (room) => rule(room, socket.data.identity.id));
     return outcome.ok && outcome.room ? this.enter(socket, outcome.room) : failure(outcome);
+  }
+
+  /** Spec 12.2: 20 new rooms or bots a minute per person, one shared budget. */
+  private allowNew(identityId: string) {
+    return this.limits.allow(`room:create:${identityId}`, LIMITS.roomsPerUser);
+  }
+
+  /** A host-only lobby change: the rule checks the host; everyone sees the new room. */
+  private async hostChange(
+    socket: GameSocket,
+    rule: (room: rules.RoomState, identityId: string) => rules.Outcome,
+  ): Promise<Ack<null>> {
+    const code = socket.data.roomCode;
+    if (!code) return NOT_IN_ROOM;
+    const outcome = await this.store.update(code, (room) => rule(room, socket.data.identity.id));
+    if (!outcome.ok) return failure(outcome);
+    this.broadcast(code, outcome.room);
+    return { ok: true, data: null };
   }
 
   /** Puts the socket in the room's channel, tells everyone, and replies with the caller's place. */
@@ -179,6 +232,14 @@ interface Schema<T> {
 function parse<T>(schema: Schema<T>, payload: unknown): T | null {
   const result = schema.safeParse(payload ?? {});
   return result.success ? result.data : null;
+}
+
+/** Random order from node:crypto (sort by random keys below 2^48, its limit), so bot names aren't guessable. */
+function shuffled<T>(items: readonly T[]): T[] {
+  return items
+    .map((item) => ({ item, key: randomInt(2 ** 48 - 1) }))
+    .sort((a, b) => a.key - b.key)
+    .map(({ item }) => item);
 }
 
 function failure(outcome: rules.Outcome): Ack<never> {

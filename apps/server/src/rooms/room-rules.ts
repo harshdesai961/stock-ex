@@ -1,9 +1,12 @@
 import {
   MAX_SPECTATORS,
+  roomSettingsSchema,
+  type BotLevel,
   type RoomJoined,
   type RoomMemberView,
   type RoomRole,
   type RoomSettings,
+  type RoomSettingsUpdate,
   type RoomView,
   type SocketError,
 } from '@stock-ex/shared';
@@ -14,9 +17,11 @@ import type { SocketIdentity } from '@stock-ex/shared/socket-token';
 
 export interface Member {
   memberId: string;
-  /** Account or guest id from the socket token. Never sent to other clients. */
+  /** Account or guest id from the socket token (`bot:<memberId>` for bots). Never sent out. */
   identityId: string;
-  kind: SocketIdentity['kind'];
+  kind: SocketIdentity['kind'] | 'bot';
+  /** Bots only. */
+  botLevel?: BotLevel;
   name: string;
   role: RoomRole;
   /** 0-based seat for players; null for spectators. */
@@ -43,8 +48,15 @@ export const NOT_A_MEMBER = fail('not_found', 'You aren’t in that room any mor
 
 const players = (room: RoomState) => room.members.filter((m) => m.role === 'player');
 const spectators = (room: RoomState) => room.members.filter((m) => m.role === 'spectator');
+/** People only: a bot never matches a socket identity. */
 const findByIdentity = (room: RoomState, identityId: string) =>
-  room.members.find((m) => m.identityId === identityId);
+  room.members.find((m) => m.kind !== 'bot' && m.identityId === identityId);
+
+/** The host's member, if `identityId` is the host. */
+function hostOf(room: RoomState, identityId: string): Member | null {
+  const member = findByIdentity(room, identityId);
+  return member?.memberId === room.hostMemberId ? member : null;
+}
 
 function freeSeat(room: RoomState): number | null {
   const taken = new Set(players(room).map((m) => m.seat));
@@ -148,13 +160,17 @@ export function spectate(room: RoomState, identityId: string): Outcome {
   return { ok: true, room: replace(room, { ...member, role: 'spectator', seat: null }) };
 }
 
-/** Removes a member. A departing host hands over to the next connected player, by seat. */
+/**
+ * Removes a member. A departing host hands over to the next connected person, by seat; bots are
+ * never host, so a room left with only bots closes.
+ */
 function remove(room: RoomState, member: Member): Outcome {
   const members = room.members.filter((m) => m.memberId !== member.memberId);
-  if (members.length === 0) return { ok: true, room: null, removed: member };
+  const people = members.filter((m) => m.kind !== 'bot');
+  if (people.length === 0) return { ok: true, room: null, removed: member };
   let { hostMemberId } = room;
   if (hostMemberId === member.memberId) {
-    const bySeat = [...members].sort(
+    const bySeat = [...people].sort(
       (a, b) =>
         Number(b.connected) - Number(a.connected) ||
         Number(b.role === 'player') - Number(a.role === 'player') ||
@@ -171,12 +187,12 @@ export function leave(room: RoomState, identityId: string): Outcome {
 }
 
 export function kick(room: RoomState, byIdentityId: string, memberId: string): Outcome {
-  const host = findByIdentity(room, byIdentityId);
-  if (host?.memberId !== room.hostMemberId) {
-    return fail('forbidden', 'Only the host can remove people from the room.');
-  }
+  const host = hostOf(room, byIdentityId);
+  if (!host) return fail('forbidden', 'Only the host can remove people from the room.');
   const target = room.members.find((m) => m.memberId === memberId);
   if (!target) return fail('not_found', 'That person has already left.');
+  if (target.kind === 'bot')
+    return fail('bad_request', 'Use Remove bot to take a bot off the table.');
   if (target.memberId === host.memberId)
     return fail('bad_request', 'Use Leave to leave your own room.');
   return remove(room, target);
@@ -184,7 +200,7 @@ export function kick(room: RoomState, byIdentityId: string, memberId: string): O
 
 /**
  * A dropped connection: a player keeps their seat (so a refresh puts them back), a spectator
- * simply leaves. Taking over idle seats with bots arrives with the game engine.
+ * simply leaves. Bots taking over idle seats during a game arrive with M2's presence work.
  */
 export function disconnect(room: RoomState, identityId: string): Outcome {
   const member = findByIdentity(room, identityId);
@@ -193,11 +209,86 @@ export function disconnect(room: RoomState, identityId: string): Outcome {
   return { ok: true, room: replace(room, { ...member, connected: false }) };
 }
 
+/**
+ * The host seats a bot in the first free seat. `names` is the order to try (the gateway shuffles
+ * BOT_NAMES); the first one nobody at the table uses wins.
+ */
+export function addBot(
+  room: RoomState,
+  byIdentityId: string,
+  level: BotLevel,
+  memberId: string,
+  names: readonly string[],
+): Outcome {
+  if (!hostOf(room, byIdentityId)) return fail('forbidden', 'Only the host can add bots.');
+  const seat = freeSeat(room);
+  if (seat === null) return fail('conflict', 'All seats are taken.');
+  const taken = new Set(room.members.map((m) => m.name.toLowerCase()));
+  const name = names.find((n) => !taken.has(n.toLowerCase())) ?? `Bot ${seat + 1}`;
+  const bot: Member = {
+    memberId,
+    identityId: `bot:${memberId}`,
+    kind: 'bot',
+    botLevel: level,
+    name,
+    role: 'player',
+    seat,
+    connected: true,
+  };
+  return { ok: true, room: { ...room, members: [...room.members, bot] } };
+}
+
+export function removeBot(room: RoomState, byIdentityId: string, memberId: string): Outcome {
+  if (!hostOf(room, byIdentityId)) return fail('forbidden', 'Only the host can remove bots.');
+  const target = room.members.find((m) => m.memberId === memberId);
+  if (target?.kind !== 'bot') return fail('not_found', 'That bot has already gone.');
+  return remove(room, target);
+}
+
+/**
+ * The host changes settings. Fewer seats packs the table into the first seats, keeping its order;
+ * it can't drop below the number already seated, and "logged-in only" can't start while guests
+ * are seated.
+ */
+export function updateSettings(
+  room: RoomState,
+  byIdentityId: string,
+  change: RoomSettingsUpdate,
+): Outcome {
+  if (!hostOf(room, byIdentityId)) return fail('forbidden', 'Only the host can change settings.');
+  const parsed = roomSettingsSchema.safeParse({
+    ...room.settings,
+    ...change,
+    houseRules: { ...room.settings.houseRules, ...change.houseRules },
+  });
+  if (!parsed.success) return fail('bad_request', 'Those settings aren’t allowed.');
+  const settings = parsed.data;
+  const seated = players(room).sort((a, b) => (a.seat ?? 0) - (b.seat ?? 0));
+  if (seated.length > settings.maxSeats) {
+    return fail(
+      'conflict',
+      `${seated.length} players are seated, so the table needs at least ${seated.length} seats.`,
+    );
+  }
+  if (settings.accountsOnly && seated.some((m) => m.kind === 'guest')) {
+    return fail('conflict', 'Guests are seated. Ask them to watch or log in first.');
+  }
+  const packed = seated.some((m) => (m.seat ?? 0) >= settings.maxSeats);
+  const members = packed
+    ? room.members.map((m) => {
+        const index = seated.indexOf(m);
+        return index === -1 ? m : { ...m, seat: index };
+      })
+    : room.members;
+  return { ok: true, room: { ...room, settings, members } };
+}
+
 function memberView(room: RoomState, m: Member): RoomMemberView {
   return {
     memberId: m.memberId,
     name: m.name,
     kind: m.kind,
+    botLevel: m.botLevel ?? null,
     isHost: m.memberId === room.hostMemberId,
     connected: m.connected,
   };

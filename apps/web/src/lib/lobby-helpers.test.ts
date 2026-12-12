@@ -1,4 +1,4 @@
-import type { RoomMemberView, RoomView } from '@stock-ex/shared';
+import { roomSettingsSchema, type RoomMemberView, type RoomView } from '@stock-ex/shared';
 import { describe, expect, it } from 'vitest';
 import { chatParts, EMOTES } from './emotes';
 import { roomNews } from './lobby-news';
@@ -8,6 +8,7 @@ const member = (name: string, extra: Partial<RoomMemberView> = {}): RoomMemberVi
   memberId: `m_${name.padEnd(12, 'x')}`,
   name,
   kind: 'guest',
+  botLevel: null,
   isHost: false,
   connected: true,
   ...extra,
@@ -15,7 +16,7 @@ const member = (name: string, extra: Partial<RoomMemberView> = {}): RoomMemberVi
 
 const room = (seats: (RoomMemberView | null)[], spectators: RoomMemberView[] = []): RoomView => ({
   code: 'AB2CD',
-  settings: { maxSeats: 4, visibility: 'private', accountsOnly: false },
+  settings: roomSettingsSchema.parse({ maxSeats: 4 }),
   seats,
   spectators,
 });

@@ -471,6 +471,9 @@ importers:
 
   packages/shared:
     dependencies:
+      '@stock-ex/engine':
+        specifier: workspace:*
+        version: link:../engine
       jose:
         specifier: 6.3.0
         version: 6.3.0
