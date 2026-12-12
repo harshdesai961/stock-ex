@@ -42,6 +42,7 @@ Scripts must work from PowerShell, bash and the Desktop app (which may not load 
 - New env variable → `.env.example` + `packages/shared/src/env/schema.ts` + `docs/DEVELOPMENT.md`, same PR.
 - New personal-data field → `docs/DATA_INVENTORY.md`. New entry point or trust boundary → `docs/THREAT_MODEL.md`.
 - After each milestone: append plain-language explanations to `docs/LEARNING.md`.
+- Every PR that builds, finishes or starts milestone work updates `docs/STATUS.md` in the same PR: tick the item, add the PR number and paths, move "Current focus", add a change-log line.
 
 ## Security rules for Claude
 

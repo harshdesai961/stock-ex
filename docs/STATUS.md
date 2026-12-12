@@ -1,0 +1,253 @@
+# Project status tracker
+
+The shared picture of where stock-ex stands: every milestone from `docs/PROJECT_SPEC.md` §16, what
+is built, how, with what, and where to find it.
+
+**Last updated:** 2026-12-12, after PR #39.
+
+**Keeping it current (both developers):** every pull request that finishes or starts a piece of a
+milestone updates this file in the same PR:
+
+- tick the item;
+- add the PR number and the paths;
+- move "Current focus";
+- add a line to the change log at the bottom.
+
+**Legend:** ✅ done · 🟡 in progress or partly done · ⏳ not started · 🚫 out of scope (spec §17)
+
+## At a glance
+
+| Milestone | Status | Progress | Main PRs |
+|---|---|---|---|
+| M0 Secure scaffold | ✅ Done | All items except the branch ruleset (owner action) | initial commit, #13 |
+| M1 Engine, bots, simulator | 🟡 Final PR in review | Engine, projection and replay merged; bots and simulator in #40 | #33–#37, #39, #40 |
+| M2 Game server | 🟡 Partly done | Sockets, rooms, chat and rate limits done; games not yet run on the server | #15, #17, #19, #23 |
+| M3 Playable web app + staging | 🟡 Partly done | Landing, lobby and table screens built on sample data; not wired to real games | #5, #20, #31 |
+| M4 Accounts, privacy, persistence | 🟡 First slice | Sign-in, Google, 18+, Turnstile, email verification; no history, export or delete yet | #10, #12 |
+| M5 Polish | ⏳ Head start | Theme, lobby themes, sounds and How to Play exist from earlier PRs | #5, #10, #31 |
+| M6 AI | ⏳ Planned | Spec written (LangGraph bot, commentator, RAG rules assistant, coach, evals); engine hooks ready | #38 |
+| M7 Ship | ⏳ Not started | n/a | n/a |
+
+## Current focus
+
+1. **Review and merge #40** (bots and simulator). That closes M1.
+2. **Plan M2's game half** in `docs/GAME_SERVER_PLAN.md`: start a game, game sockets, timers,
+   bots via BullMQ, reconnection, rematch, replay log. Rule questions go to the developers first.
+
+## Open pull requests and branches
+
+| What | Where | State |
+|---|---|---|
+| #40 Engine PR 7: bots and simulator | `feat/engine-bots` | In review |
+
+---
+
+## M0: Secure scaffold ✅
+
+**Done when** (spec): on a fresh clone, `pnpm bootstrap` then `pnpm dev` boots all apps on Windows
+and macOS/Linux, `pnpm healthcheck` passes, CI is green, and a commit containing a fake secret is
+blocked.
+
+| Item | Status | How and with what | Where |
+|---|---|---|---|
+| Monorepo | ✅ | pnpm workspaces + Turborepo; packages build to `dist/` with `tsc` | `pnpm-workspace.yaml`, `turbo.json` |
+| Shared configs | ✅ | TypeScript strict presets, ESLint (security, react-hooks, engine purity rules), Prettier, Tailwind | `packages/config` |
+| One-command setup | ✅ | Node scripts (work in PowerShell, bash and the Desktop app): bootstrap, healthcheck, local DB reset | `scripts/bootstrap.mjs`, `scripts/healthcheck.mjs`, `scripts/db-reset.mjs` |
+| Local services | ✅ | Docker Compose: Postgres 18, Redis 8 with `requirepass`, bound to localhost | `docker-compose.yml` |
+| Validated env | ✅ | Zod schemas per app; boot fails on missing or `CHANGE-ME` secrets | `packages/shared/src/env/`, `.env.example` |
+| Database roles | ✅ | Separate app role (data only) and migration role (DDL) | `packages/db`, `pnpm db:migrate` |
+| CI | ✅ | GitHub Actions: format, lint, typecheck, unit tests, build; integration tests on Postgres + Redis; Playwright + axe; `pnpm audit`; gitleaks; bootstrap smoke test; actions pinned to SHAs | `.github/workflows/ci.yml` |
+| Pre-commit | ✅ | Husky + lint-staged (Prettier, ESLint) + gitleaks + `turbo typecheck --affected` | `.husky/`, `package.json` |
+| Dependency hygiene | ✅ | Dependabot, pinned versions, frozen lockfile, install scripts blocked except approved, audit overrides documented | `.github/dependabot.yml`, `pnpm-workspace.yaml`, ADR-0010 |
+| Logging | ✅ | pino with redaction of tokens, cookies, passwords, emails | `apps/server/src/logger/` |
+| Security headers | ✅ | helmet, strict nonce CSP, CORS allowlist | `apps/server/src/bootstrap.ts`, `apps/web/proxy.ts` |
+| Branch ruleset on `main` | ⏳ | PR + 1 approval + green checks; the repo owner applies it | GitHub settings |
+
+---
+
+## M1: Engine, heuristic bots, simulator 🟡
+
+**Done when** (spec): all engine and property tests pass, 1,000 simulated 6-player games finish
+without errors, and Hard beats Easy in more than 60% of games. **Met in #40:** 1,000
+games, 0 errors, Hard ahead of Easy in 74.5% of 4,000 pairings, 115 tests.
+
+**How it's built:** pure TypeScript. No I/O, clock, `Math.random` or `process` (ESLint enforces
+this), so the same seed and moves always give the same game. Plan: `docs/ENGINE_PLAN.md`.
+Rulings R1–R11: `docs/rules/rules.md`.
+
+| Item | Status | How and with what | Where | PR |
+|---|---|---|---|---|
+| Rules write-up and plan | ✅ | Rules in our own words plus rulings R1–R11; seven-PR plan | `docs/rules/rules.md`, `docs/ENGINE_PLAN.md` | #33 |
+| Seeded randomness | ✅ | sfc32 from a 128-bit hex seed, Fisher–Yates with rejection sampling | `packages/engine/src/core/rng.ts` | #34 |
+| Deck and deal | ✅ | 108 cards with stable ids (`C4:-15:2`); round-robin deal with the windfall cap (R10) | `src/core/deck.ts`, `src/core/period.ts` | #34 |
+| Settings and `createGame` | ✅ | Periods 1–20, cash ₹6–10 lakh, house rules; validated input | `src/config/settings.ts`, `src/core/create.ts` | #34 |
+| Trading | ✅ | Buy, sell, pass; 3 rounds; lots of 1,000; cash, bank and insolvency checks | `src/rules/trading.ts` | #35 |
+| Legal actions and timeouts | ✅ | `getLegalActions`, `waitingFor`, `applyTimeout` with stale-timer check | `src/core/legal.ts`, `src/core/apply.ts` | #35 |
+| Windfalls | ✅ | Loan Stock, Debenture, Rights Issue with the offer round (R1, R7) | `src/rules/windfalls.ts` | #36 |
+| Resolution | ✅ | Reveal, Chairman/Director privileges (R2, R3, R6, R11), movement, Share Suspended, prices, currency (R4), insolvency (R8) | `src/rules/resolution.ts`, `src/rules/roles.ts` | #37 |
+| Scoring and Game Over | ✅ | Net worth, cash tie-break, shared placements; seed revealed | `src/rules/scoring.ts` | #37 |
+| Projection (anti-cheat) | ✅ | `projectForPlayer`: allowlisted plain-JSON `PlayerView` with own hand, card counts, legal actions; `projectEvents` hides other hands | `src/view/project.ts`, `src/view/types.ts` | #39 |
+| Replay | ✅ | `replay(settings, players, seed, log)` rebuilds a game; stops at a refused entry | `src/replay.ts` | #39 |
+| Property tests | ✅ | fast-check: shares conserved, nothing negative, no leaks, replays match, refused moves change nothing | `src/**/*.test.ts`, `src/testing/random-play.ts` | #34–#39 |
+| Heuristic bots | 🟡 | `chooseAction(level, view, rng)`: Easy (random), Medium (expected value), Hard (card counting, roles, currency, suspensions for placement) | `src/bots/` | #40 |
+| Simulator | 🟡 | `pnpm sim -- --players --periods --bots --games --seed`; 50-game batch inside `pnpm test` | `src/sim/run.ts`, `src/sim/cli.ts` | #40 |
+| Milestone notes | 🟡 | Plain-language M1 section | `docs/LEARNING.md` | #40 |
+
+**Public API** (`packages/engine/src/index.ts`): `createGame`, `applyAction`, `applyTimeout`,
+`getLegalActions`, `waitingFor`, `projectForPlayer`, `projectEvents`, `replay`, plus (#40)
+`chooseAction`, `BOT_LEVELS`, `Rng`.
+
+---
+
+## M2: Game server 🟡
+
+**Done when** (spec): socket integration, projection-leak, authorization and concurrency tests
+pass.
+
+**How it's built:** NestJS 12 with a Socket.IO gateway. Identity comes only from the verified
+socket token. Redis holds room state, chat and rate-limit counters and runs the Socket.IO adapter.
+
+| Item | Status | How and with what | Where | PR |
+|---|---|---|---|---|
+| Socket tokens | ✅ | Next.js issues a 5-minute HS256 JWT (`jose`) for accounts and guests; guest id in an httpOnly cookie | `packages/shared/src/socket-token.ts`, `apps/web/app/api/socket-token/route.ts` | #15 |
+| Socket gateway | ✅ | Token checked on connect and reconnect; Origin allowlist; WebSocket only; 16 KB message cap | `apps/server/src/realtime/` | #17 |
+| Rate limits | ✅ | Redis counters shared by all instances (connections per IP, events per user) plus per-socket limits | `apps/server/src/realtime/rate-limit.ts` | #17 |
+| Multi-instance broadcasts | ✅ | `@socket.io/redis-adapter` | `apps/server/src/realtime/redis-io.adapter.ts` | #17 |
+| Rooms | ✅ | Create, join by 5-letter code, seats, spectators (max 10), leave, kick; per-room member ids, never account ids | `apps/server/src/rooms/room.gateway.ts`, `room-rules.ts` | #19 |
+| Room storage | ✅ | Redis snapshot with TTL, compare-and-set saves, in-process per-room queue | `apps/server/src/rooms/room-store.ts` | #19 |
+| Table chat | ✅ | History of 50, profanity masking (`obscenity`), per-viewer mute, reports queue | `apps/server/src/rooms/chat*.ts`, `packages/shared/src/chat.ts` | #23 |
+| Start a game from a room | ⏳ | Seed from `node:crypto`, `createGame`, game snapshot in Redis | n/a | n/a |
+| Game actions over sockets | ⏳ | Zod-validated intents, per-room queue, `stateVersion` + idempotency keys, `projectForPlayer` per client | n/a | n/a |
+| Turn and decision timers | ⏳ | BullMQ jobs calling `applyTimeout` | n/a | n/a |
+| Bots in live games | ⏳ | BullMQ jobs calling `chooseAction` | n/a | n/a |
+| Reconnection and AFK takeover | 🟡 | Seat kept after a refresh (rooms); bot takeover not built | `room-store.ts` | #19 |
+| Rematch | ⏳ | n/a | n/a | n/a |
+| Replay log | ⏳ | Store accepted moves for `replay` and restarts | n/a | n/a |
+| M2 tests | 🟡 | Socket, rooms, chat and health integration tests exist; game leak, authorization and concurrency tests to come | `apps/server/test/*.int.test.ts` | #17–#23 |
+| Chat moderator screen | ⏳ | Reports are queued; no review screen yet | n/a | n/a |
+
+---
+
+## M3: Playable web app + staging 🟡
+
+**Done when** (spec): the Playwright multiplayer test passes locally and both developers finish a
+game against each other on staging.
+
+**How it's built:** Next.js 16 App Router, React 19, Tailwind, `socket.io-client`. The table reads
+a `TableView` contract that will map from the engine's `PlayerView`.
+
+| Item | Status | How and with what | Where | PR |
+|---|---|---|---|---|
+| Landing page and practice round | ✅ | "Call the Market" teaching toy (not the real rules) | `apps/web/app/page.tsx`, `src/lib/practice.ts` | #5 |
+| How to Play manual | ✅ | Manual page with index | `apps/web/app/how-to-play/` | #5 |
+| Mode select screen | ⏳ | n/a | n/a | n/a |
+| Room lobby screen | ✅ | Create, join by code, invite links, chat, themes | `apps/web/app/room/[code]/`, `src/components/room-lobby.tsx`, `lobby/` | #20, #31 |
+| Game table screen | 🟡 | Full layout on sample data; preview at `/dev/table` | `src/components/table/`, `src/lib/table-view.ts`, `table-sample.ts` | #31 |
+| Wire the table to real games | ⏳ | Map `PlayerView` → `TableView`; send intents over the socket | `src/lib/game-socket.ts` (client exists) | n/a |
+| Guest play vs bots end to end | ⏳ | Needs M2 games and bots | n/a | n/a |
+| Playwright multiplayer test | ⏳ | A smoke test with axe exists | `apps/web/e2e/smoke.spec.ts` | n/a |
+| Staging deployment from `main` | ⏳ | Web on Vercel; server and worker on Railway, Render or Fly.io | `docs/DEPLOYMENT.md` | n/a |
+
+---
+
+## M4: Accounts, privacy and persistence 🟡
+
+**Done when** (spec): a finished game appears in history and replays correctly; export and delete
+work end to end.
+
+**How it's built:** Better Auth in Next.js with the Drizzle adapter; sessions in Postgres;
+nodemailer over SMTP (`docs/EMAIL.md`).
+
+| Item | Status | How and with what | Where | PR |
+|---|---|---|---|---|
+| Email + password sign-in | ✅ | Better Auth; scrypt hashes; rate limits stored in Postgres | `apps/web/src/lib/auth.ts`, `app/api/auth/` | #10 |
+| Google sign-in (Discord, Facebook, X switchable) | ✅ | OAuth with state + PKCE; tokens encrypted at rest; safe account linking | `src/lib/auth.ts`, `auth-notices.ts` | #10, #12 |
+| 18+ confirmation | ✅ | Server-side hook, timestamp stored | `packages/shared/src/auth.ts`, `src/lib/auth.ts` | #10 |
+| Turnstile | ✅ | On sign-up and reset requests, verified server-side | `src/components/auth-card.tsx`, `src/lib/auth.ts` | #10 |
+| Email verification and password reset | ✅ | No session before verification; sessions revoked on reset | `src/lib/email/`, `app/reset-password/` | #10 |
+| Profiles and account page | ✅ | Display name, avatar, sign out everywhere | `packages/db/src/profiles.ts`, `app/account/` | #10 |
+| Data export and account deletion | ⏳ | n/a | n/a | n/a |
+| Inactive-account job (3 years) | ⏳ | n/a | n/a | n/a |
+| Games and events tables | ⏳ | `games`, `game_players`, `game_events` (append-only), `user_stats` | `packages/db/src/schema/` | n/a |
+| Match history, replay viewer, stats, leaderboards | ⏳ | Leaderboards in Redis sorted sets | n/a | n/a |
+| Privacy Policy, Terms, Community Guidelines, grievance contact | ⏳ | n/a | n/a | n/a |
+
+---
+
+## M5: Polish ⏳
+
+| Item | Status | Where |
+|---|---|---|
+| Visual design (board-game theme, lobby themes) | 🟡 head start | `apps/web/src/lib/lobby-themes.ts`, `src/components/` (#10, #31) |
+| Sounds | 🟡 head start | `apps/web/src/lib/sounds.ts` |
+| Reveal animation | ⏳ | n/a |
+| Coach marks | ⏳ | n/a |
+| Responsive layouts at all six widths | ⏳ | n/a |
+| Accessibility pass | 🟡 | axe checks in Playwright today |
+| Company candle charts (TradingView Lightweight Charts) | ⏳ | n/a |
+
+---
+
+## M6: AI ⏳
+
+**Done when** (spec, updated in #38):
+
+- AI bots finish full games with 0 illegal moves reaching the engine;
+- the rules golden set reaches recall@5 ≥ 90%, and every answer cites a retrieved section;
+- every stored coach review passes `verify`;
+- everything still works through its fallback with AI off.
+
+| Item | Status | How and with what | Where |
+|---|---|---|---|
+| Spec and decisions | ✅ | Spec §9.2–9.5, ADR-0011 (pgvector in Postgres), data inventory, threat model (OWASP LLM Top 10) | `docs/PROJECT_SPEC.md`, `docs/DECISIONS.md` (#38) |
+| Engine hooks | ✅ | `PlayerView` includes legal actions; one `chooseAction` contract; pure helpers usable as tools | `packages/engine/src/view/`, `src/bots/` (#39, #40) |
+| Worker app | 🟡 stub | Exits unless `FEATURE_AI=true` | `apps/ai-worker/src/main.ts` |
+| LLM bot (LangGraph.js) | ⏳ | observe → analyze → decide → validate → fallback to Hard | `apps/ai-worker` |
+| Market commentator | ⏳ | Fictional headlines after each reveal; template fallback | `apps/ai-worker` |
+| Rules assistant (RAG) | ⏳ | pgvector + Postgres full-text, rank fusion, cited Zod answers | `apps/ai-worker`, `rule_chunks` table |
+| Post-game coach | ⏳ | Event-log summary → moments → retrieve → write → verify | `apps/ai-worker`, `game_reviews` table |
+| Evaluations | ⏳ | `pnpm sim` with LLM bots; `pnpm ai:eval` golden set | n/a |
+
+---
+
+## M7: Ship ⏳
+
+| Item | Status |
+|---|---|
+| Production deployment (managed Postgres and Redis near India, Cloudflare) | ⏳ |
+| Sentry (web + server, PII scrubbing) and uptime monitor | ⏳ |
+| Backup restore tested | ⏳ |
+| Artillery Socket.IO load test | ⏳ |
+| README with architecture diagram, GIF/screenshots, live demo link, "what we learned" | ⏳ |
+
+---
+
+## Where to find things
+
+| Need | Look in |
+|---|---|
+| What we're building (wins over every other doc) | `docs/PROJECT_SPEC.md` |
+| Game rules and rulings R1–R11 | `docs/rules/rules.md` |
+| How the pieces fit | `docs/ARCHITECTURE.md`, `docs/TECH_STACK.md` |
+| Setup, daily workflow, troubleshooting | `docs/DEVELOPMENT.md` |
+| Why we chose each dependency (ADRs) | `docs/DECISIONS.md` |
+| Security threats and controls, per milestone | `docs/THREAT_MODEL.md` |
+| Personal data we hold | `docs/DATA_INVENTORY.md` |
+| Engine design | `docs/ENGINE_PLAN.md` |
+| Email setup | `docs/EMAIL.md` |
+| Deployments | `docs/DEPLOYMENT.md` |
+| Incidents and breach steps | `docs/INCIDENT_RUNBOOK.md` |
+| Plain-language lessons per milestone | `docs/LEARNING.md` |
+
+## Known follow-ups
+
+- Dependabot reports 2 vulnerabilities on `main` (1 moderate, 1 low): review on the repo's Security
+  tab.
+- `docs/DECISIONS.md` ADR-0001 still says fast-check 4.10.2 is planned; 4.11.0 is installed.
+- The landing page's practice round is a teaching toy; the real rules run only on the server.
+
+## Change log
+
+| Date | Change | PR |
+|---|---|---|
+| 2026-12-12 | Tracker created; reflects everything merged up to #39; #40 opened | this PR |
