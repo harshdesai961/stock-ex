@@ -43,9 +43,6 @@ describe('game start', () => {
   });
 
   afterAll(async () => {
-    // Let the last disconnect handlers finish broadcasting before Redis closes. Shutdown that
-    // drains handlers itself comes with graceful shutdown in M2 PR 7.
-    await new Promise((resolve) => setTimeout(resolve, 200));
     await app.close();
   });
 

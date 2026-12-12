@@ -7,6 +7,7 @@ import { GameGateway } from './game/game.gateway.js';
 import { GameStore } from './game/game-store.js';
 import { DEFAULT_TIMING, GAME_TIMING, type GameTiming } from './game/timing.js';
 import { HealthService } from './health/health.service.js';
+import { InFlight } from './realtime/in-flight.js';
 import { RateLimitService } from './realtime/rate-limit.js';
 import { SocketAuthService } from './realtime/socket-auth.service.js';
 import { SocketGateway } from './realtime/socket.gateway.js';
@@ -39,6 +40,7 @@ export class AppModule {
         // Real-time: token check, rate limits and the Socket.IO gateway (spec 6, 12.2).
         SocketAuthService,
         RateLimitService,
+        InFlight,
         SocketGateway,
         // Room lobby: live rooms in Redis, one change at a time per room (spec 6).
         KeyedQueue,

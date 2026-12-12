@@ -3,6 +3,7 @@ import { Inject, Logger, type OnApplicationShutdown } from '@nestjs/common';
 import { SubscribeMessage, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
 import { createGame, PLAYERS_MIN, type EngineEvent } from '@stock-ex/engine';
 import { roomEmptySchema, type Ack } from '@stock-ex/shared';
+import { InFlight } from '../realtime/in-flight.js';
 import { badRequest, type GameServer, type GameSocket } from '../realtime/socket.gateway.js';
 import { BAD_PAYLOAD, failure, NOT_IN_ROOM, parse, roomChannel } from '../rooms/room.gateway.js';
 import * as rules from '../rooms/room-rules.js';
@@ -28,6 +29,7 @@ export class GameGateway implements OnApplicationShutdown {
     @Inject(GameStore) private readonly games: GameStore,
     @Inject(KeyedQueue) private readonly queue: KeyedQueue,
     @Inject(GAME_TIMING) private readonly timing: GameTiming,
+    @Inject(InFlight) private readonly inFlight: InFlight,
   ) {}
 
   @SubscribeMessage('room:start')
@@ -44,7 +46,7 @@ export class GameGateway implements OnApplicationShutdown {
     clearTimeout(this.countdowns.get(code));
     const timer = setTimeout(() => {
       this.countdowns.delete(code);
-      this.openMarket(code, startsAt).catch((error: unknown) => {
+      this.inFlight.track(this.openMarket(code, startsAt)).catch((error: unknown) => {
         this.logger.error({ code, error }, 'could not open the market');
       });
     }, this.timing.countdownMs);

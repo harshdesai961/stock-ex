@@ -125,7 +125,7 @@ socket token. Redis holds room state, chat and rate-limit counters and runs the 
 | Rooms | ✅ | Create, join by 5-letter code, seats, spectators (max 10), leave, kick; per-room member ids, never account ids | `apps/server/src/rooms/room.gateway.ts`, `room-rules.ts` | #19 |
 | Room storage | ✅ | Redis snapshot with TTL, compare-and-set saves, in-process per-room queue | `apps/server/src/rooms/room-store.ts` | #19 |
 | Game settings and bots in the lobby | ✅ | Host-only `room:updateSettings` (periods, starting cash, turn timer per G1, house rules; limits taken from the engine); `room:addBot` and `room:removeBot` (Easy, Medium, Hard; human-like names per G8; never host; a room left with only bots closes; shares the 20-a-minute budget with new rooms) | `apps/server/src/rooms/room-rules.ts`, `room.gateway.ts`, `packages/shared/src/room.ts` | #43 |
-| Starting a game | ✅ | Host-only `room:start` and `room:cancelStart` with a 3-second countdown (G5); room status lobby → countdown → playing; the game is created with a `node:crypto` seed and saved as a snapshot at `stockex:game:<code>`; every socket gets its own `game:state` and `game:events` projection; a refreshed tab gets the game back; seats and settings are fixed once the countdown starts, and newcomers can only watch (G7); a player who leaves mid-game stays seated as away. Rooms and games share `KeyedQueue` and `KeyedStore` (one change at a time per room, compare-and-set across servers) | `apps/server/src/game/`, `apps/server/src/store/`, `apps/server/test/game.int.test.ts`, `packages/shared/src/game.ts` | #44 |
+| Starting a game | ✅ | Host-only `room:start` and `room:cancelStart` with a 3-second countdown (G5); room status lobby → countdown → playing; the game is created with a `node:crypto` seed and saved as a snapshot at `stockex:game:<code>`; every socket gets its own `game:state` and `game:events` projection; a refreshed tab gets the game back; seats and settings are fixed once the countdown starts, and newcomers can only watch (G7); a player who leaves mid-game stays seated as away. Rooms and games share `KeyedQueue` and `KeyedStore` (one change at a time per room, compare-and-set across servers). Shutdown waits for disconnect handlers and the countdown (`InFlight`) before closing Socket.IO's Redis clients; this fixed the "Connection is closed" error that failed #43's integration job | `apps/server/src/game/`, `apps/server/src/store/`, `apps/server/src/realtime/in-flight.ts`, `apps/server/test/game.int.test.ts`, `packages/shared/src/game.ts` | #44 |
 | Table chat | ✅ | History of 50, profanity masking (`obscenity`), per-viewer mute, reports queue | `apps/server/src/rooms/chat*.ts`, `packages/shared/src/chat.ts` | #23 |
 | Start a game from a room | ⏳ | Seed from `node:crypto`, `createGame`, game snapshot in Redis | n/a | n/a |
 | Game actions over sockets | ⏳ | Zod-validated intents, per-room queue, `stateVersion` + idempotency keys, `projectForPlayer` per client | n/a | n/a |
@@ -261,9 +261,6 @@ nodemailer over SMTP (`docs/EMAIL.md`).
   handlers (M2 PR 4) need a wrapper that turns any exception into a typed `internal` error.
 - The start countdown is an in-process timer, so a server that stops mid-countdown leaves the
   room counting down. BullMQ jobs with restart recovery replace it in M2 PR 5.
-- On shutdown, a disconnect handler can still broadcast after the Redis clients close (an
-  unhandled rejection). Graceful shutdown in M2 PR 7 must drain handlers before closing Redis;
-  `game.int.test.ts` waits briefly before closing the app until then.
 - The lobby screen has no controls yet for game settings or bots; they arrive with M3.
 
 ## Change log
@@ -273,4 +270,4 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 | 2026-12-12 | Tracker created; reflects everything merged up to #39; #40 opened | #41 |
 | 2026-12-12 | #40 merged: M1 done. M2 game-server plan added (G1 to G8) | #42 |
 | 2026-12-12 | #42 merged. Game settings and bots in the lobby | #43 |
-| 2026-12-12 | #43 merged. Starting a game: countdown, snapshot, per-socket views | #44 |
+| 2026-12-12 | #43 merged (its integration job failed on a shutdown race). Starting a game: countdown, snapshot, per-socket views; shutdown race fixed | #44 |

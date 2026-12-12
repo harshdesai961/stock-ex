@@ -20,6 +20,7 @@ import {
 } from '@stock-ex/shared';
 import { GameStore } from '../game/game-store.js';
 import { stateFor } from '../game/game-views.js';
+import { InFlight } from '../realtime/in-flight.js';
 import { LIMITS, RateLimitService } from '../realtime/rate-limit.js';
 import { badRequest, type GameServer, type GameSocket } from '../realtime/socket.gateway.js';
 import { ChatStore } from './chat-store.js';
@@ -54,6 +55,7 @@ export class RoomGateway implements OnGatewayDisconnect<GameSocket> {
     @Inject(RateLimitService) private readonly limits: RateLimitService,
     @Inject(ChatStore) private readonly chat: ChatStore,
     @Inject(GameStore) private readonly games: GameStore,
+    @Inject(InFlight) private readonly inFlight: InFlight,
   ) {}
 
   @SubscribeMessage('room:create')
@@ -145,7 +147,12 @@ export class RoomGateway implements OnGatewayDisconnect<GameSocket> {
     );
   }
 
-  async handleDisconnect(socket: GameSocket) {
+  handleDisconnect(socket: GameSocket) {
+    // Tracked so shutdown waits for it before closing Redis.
+    return this.inFlight.track(this.onDisconnect(socket));
+  }
+
+  private async onDisconnect(socket: GameSocket) {
     const code = socket.data.roomCode;
     if (!code) return;
     // Another tab of the same person may still be connected to this room.
