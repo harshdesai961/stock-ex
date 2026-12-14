@@ -12,6 +12,12 @@ overrides:
   multer: 2.5.0
   # GHSA-37g9-w4hg-h9qr (high). engine.io-client 6.6.8 (latest, under socket.io-client) pins ws ~8.21.0.
   'engine.io-client>ws': 8.23.1
+  # GHSA-67mh-4wv8-2f99 (moderate). drizzle-kit 0.31.11 (latest) loads its config through
+  # @esbuild-kit/esm-loader, whose core-utils pins esbuild 0.18.20. 0.25.12 is drizzle-kit's own.
+  '@esbuild-kit/core-utils>esbuild': 0.25.12
+  # GHSA-3924-r96c-gp9w (low). @nestjs/cli 12.0.15 (latest) pins minimatch 11.0.9; the lockfile
+  # refresh already moved ESLint and typescript-eslint to 11.0.13.
+  '@nestjs/cli>minimatch': 11.0.13
 # Accepted advisories with no patched release yet (docs/DECISIONS.md ADR-0010). Remove each
 # entry as soon as a fixed version exists, then upgrade or override instead.
 auditConfig:
