@@ -52,7 +52,7 @@ milestone updates this file in the same PR:
    - casual public rooms come after M3.
 9. **M3 PR 2 merged, #54:** game state on the client: the Zustand table store, the
    `PlayerView → TableView` mapper, the Market Tape lines and the server clock offset.
-10. **M3 PRs 3 to 8, in one PR:**
+10. **Review M3 PRs 3 to 8, in one PR, #55:**
     - the table on real games, with resend-safe moves;
     - the trade, windfall and decision dialogs, the AFK banner and game over with rematch;
     - lobby host controls and the countdown;
@@ -66,7 +66,7 @@ milestone updates this file in the same PR:
 
 | What | Where | State |
 |---|---|---|
-| M3 PRs 3 to 8: the playable web app and staging | `feat/web-m3` | In progress |
+| #55 M3 PRs 3 to 8: the playable web app and staging | `feat/web-m3` | In review |
 
 ---
 
@@ -175,14 +175,14 @@ table draws a `TableView` that `toTableView` maps from the server's `game:state`
 | Landing page and practice round | ✅ | "Call the Market" teaching toy (not the real rules) | `apps/web/app/page.tsx`, `src/lib/practice.ts` | #5 |
 | How to Play manual | ✅ | Manual page with index | `apps/web/app/how-to-play/` | #5 |
 | M3 plan | ✅ | Screens, flows, staging steps, tests and eight PRs; W1 to W10 accepted | `docs/WEB_APP_PLAN.md` | #53 |
-| Mode select screen | ✅ | `/play`: Bots tab (Easy / Medium / Hard, 2 to 6 players); Casual and Ranked "coming soon"; landing Play leads here (W4) | `apps/web/app/play/`, `src/components/mode-select.tsx` | PR 3–8 |
-| Room lobby screen | ✅ | Create, join by code, invite links, chat, themes; host settings (seats, periods, cash, turn time, house rules), bots, Open the Market with a countdown and Cancel | `apps/web/app/room/[code]/`, `src/components/room-lobby.tsx`, `lobby/` | #20, #31, PR 3–8 |
-| Game table screen | ✅ | Full layout; trade dialog (chips, slider, total, cash after), windfall and decision dialogs with their timers and defaults, AFK banner with Take back control, game over with standings, seed and rematch; preview at `/dev/table` | `src/components/table/`, `src/components/live-table.tsx` | #31, PR 3–8 |
+| Mode select screen | ✅ | `/play`: Bots tab (Easy / Medium / Hard, 2 to 6 players); Casual and Ranked "coming soon"; landing Play leads here (W4) | `apps/web/app/play/`, `src/components/mode-select.tsx` | #55 |
+| Room lobby screen | ✅ | Create, join by code, invite links, chat, themes; host settings (seats, periods, cash, turn time, house rules), bots, Open the Market with a countdown and Cancel | `apps/web/app/room/[code]/`, `src/components/room-lobby.tsx`, `lobby/` | #20, #31, #55 |
+| Game table screen | ✅ | Full layout; trade dialog (chips, slider, total, cash after), windfall and decision dialogs with their timers and defaults, AFK banner with Take back control, game over with standings, seed and rematch; preview at `/dev/table` | `src/components/table/`, `src/components/live-table.tsx` | #31, #55 |
 | Game state on the client | ✅ | Zustand store per table (W5) keeps the newest `game:state` and writes `game:events` to the Market Tape once; `toTableView` maps the server's view, timer and seat control; turn ring on the server clock from `presence:ping` (W7) | `apps/web/src/lib/game-store.ts`, `game-mapper.ts`, `game-tape.ts`, `server-clock.ts` | #54 |
-| Wire the table to real games | ✅ | `/room/[code]` shows the lobby or the table (W8); one move at a time with a random `actionId`, resent unchanged after a reconnect; the table clock from the game's `startedAt` | `src/components/live-table.tsx`, `src/lib/move-sender.ts` | PR 3–8 |
-| Guest play vs bots end to end | ✅ | Start Game: private room, bots, Open the Market, straight to the table (W3, W6) | `src/components/mode-select.tsx`, `apps/web/e2e/bots.spec.ts` | PR 3–8 |
-| Playwright multiplayer test | ✅ | Two browsers: create and join by code, host settings and a bot, both see their own cards, a buy and a pass through the UI, a refresh mid-game, Game Over with rematch for the host only, back to the lobby; axe on lobby and table. Playwright starts the game server with `GAME_CLOCK=fast` (W9); CI's e2e job now has Postgres and Redis | `apps/web/e2e/multiplayer.spec.ts`, `playwright.config.ts` | PR 3–8 |
-| Staging deployment from `main` | 🟡 | Workflow and steps ready: after CI passes on `main`, migrate, deploy the server to Railway and the web app to Vercel, check health (W1, W2, W10, ADR-0013). Needs the one-time account setup, then a game between the developers | `.github/workflows/deploy-staging.yml`, `docs/DEPLOYMENT.md` | PR 3–8 |
+| Wire the table to real games | ✅ | `/room/[code]` shows the lobby or the table (W8); one move at a time with a random `actionId`, resent unchanged after a reconnect; the table clock from the game's `startedAt` | `src/components/live-table.tsx`, `src/lib/move-sender.ts` | #55 |
+| Guest play vs bots end to end | ✅ | Start Game: private room, bots, Open the Market, straight to the table (W3, W6) | `src/components/mode-select.tsx`, `apps/web/e2e/bots.spec.ts` | #55 |
+| Playwright multiplayer test | ✅ | Two browsers: create and join by code, host settings and a bot, both see their own cards, a buy and a pass through the UI, a refresh mid-game, Game Over with rematch for the host only, back to the lobby; axe on lobby and table. Playwright starts the game server with `GAME_CLOCK=fast` (W9); CI's e2e job now has Postgres and Redis | `apps/web/e2e/multiplayer.spec.ts`, `playwright.config.ts` | #55 |
+| Staging deployment from `main` | 🟡 | Workflow and steps ready: after CI passes on `main`, migrate, deploy the server to Railway and the web app to Vercel, check health (W1, W2, W10, ADR-0013). Needs the one-time account setup, then a game between the developers | `.github/workflows/deploy-staging.yml`, `docs/DEPLOYMENT.md` | #55 |
 
 ---
 
@@ -301,4 +301,4 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 | 2026-12-13 | #47 merged. Game over, rematch, graceful shutdown, guarded room and chat handlers, two-instance concurrency tests; M2 done | #52 |
 | 2026-12-14 | #52 merged: M2 done. M3 plan added (W1 to W10) | #53 |
 | 2026-12-14 | Game state on the client: table store, `PlayerView → TableView` mapper, Market Tape, server clock; Zustand added | #54 |
-| 2026-12-14 | #53 and #54 merged. M3 PRs 3 to 8 together: live table, dialogs, lobby controls, mode select, fast test clock, multiplayer and bot e2e tests, staging workflow | PR 3–8 |
+| 2026-12-14 | #53 and #54 merged. M3 PRs 3 to 8 together: live table, dialogs, lobby controls, mode select, fast test clock, multiplayer and bot e2e tests, staging workflow | #55 |
