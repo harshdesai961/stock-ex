@@ -42,15 +42,21 @@ milestone updates this file in the same PR:
    tests.
 5. **M2 PR 5 merged, #46:** BullMQ timers, timeouts, bot moves and restart recovery.
 6. **M2 PR 6 merged, #47:** presence, disconnects and AFK bots (G2 to G4).
-7. **Review M2 PR 7, #52:** game over, rematch, graceful shutdown and the two-instance
-   concurrency tests; M2's done-when is met.
-8. **Next, M3:** wire the lobby and table screens to the real game server.
+7. **M2 PR 7 merged, #52:** game over, rematch, graceful shutdown and the two-instance
+   concurrency tests. **M2 is done.**
+8. **Review the M3 plan, #53** (`docs/WEB_APP_PLAN.md`). Decisions W1 to W4 were confirmed on
+   2026-12-14:
+   - staging on Vercel (web) and Railway (server, Postgres, Redis), Singapore region;
+   - the providers' own domains until M7;
+   - bot games go straight to the table from the mode select;
+   - casual public rooms come after M3.
+9. **Next, M3 PR 2:** game state on the client (store and `PlayerView → TableView` mapper).
 
 ## Open pull requests and branches
 
 | What | Where | State |
 |---|---|---|
-| #52 M2 PR 7: game over, rematch, shutdown | `feat/game-finish` | In review |
+| #53 M3 plan | `docs/web-app-plan` | In review |
 
 ---
 
@@ -149,6 +155,8 @@ socket token. Redis holds room state, chat and rate-limit counters and runs the 
 **Done when** (spec): the Playwright multiplayer test passes locally and both developers finish a
 game against each other on staging.
 
+**Plan:** `docs/WEB_APP_PLAN.md`: eight PRs, decisions W1 to W10.
+
 **How it's built:** Next.js 16 App Router, React 19, Tailwind, `socket.io-client`. The table reads
 a `TableView` contract that will map from the engine's `PlayerView`.
 
@@ -156,13 +164,14 @@ a `TableView` contract that will map from the engine's `PlayerView`.
 |---|---|---|---|---|
 | Landing page and practice round | ✅ | "Call the Market" teaching toy (not the real rules) | `apps/web/app/page.tsx`, `src/lib/practice.ts` | #5 |
 | How to Play manual | ✅ | Manual page with index | `apps/web/app/how-to-play/` | #5 |
-| Mode select screen | ⏳ | n/a | n/a | n/a |
+| M3 plan | 🟡 | Screens, flows, staging steps, tests and eight PRs; W1 to W4 confirmed | `docs/WEB_APP_PLAN.md` | #53 |
+| Mode select screen | ⏳ | `/play`: Bots tab (level, player count, Start Game straight to the table, W3) | n/a | n/a |
 | Room lobby screen | ✅ | Create, join by code, invite links, chat, themes | `apps/web/app/room/[code]/`, `src/components/room-lobby.tsx`, `lobby/` | #20, #31 |
 | Game table screen | 🟡 | Full layout on sample data; preview at `/dev/table` | `src/components/table/`, `src/lib/table-view.ts`, `table-sample.ts` | #31 |
 | Wire the table to real games | ⏳ | Map `PlayerView` → `TableView`; send intents over the socket | `src/lib/game-socket.ts` (client exists) | n/a |
-| Guest play vs bots end to end | ⏳ | Needs M2 games and bots | n/a | n/a |
+| Guest play vs bots end to end | ⏳ | M2's games and bots are ready; needs the mode select and the wired table | n/a | n/a |
 | Playwright multiplayer test | ⏳ | A smoke test with axe exists | `apps/web/e2e/smoke.spec.ts` | n/a |
-| Staging deployment from `main` | ⏳ | Web on Vercel; server and worker on Railway, Render or Fly.io | `docs/DEPLOYMENT.md` | n/a |
+| Staging deployment from `main` | ⏳ | Web on Vercel; server, Postgres and Redis on Railway (W1, W2); deploy workflow on merge to `main` (W10) | `docs/DEPLOYMENT.md` | n/a |
 
 ---
 
@@ -279,3 +288,4 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 | 2026-12-12 | #45 merged. BullMQ timers, timeouts, bot moves and restart recovery; countdown moved to a job | #46 |
 | 2026-12-12 | #46 merged. Presence: grace period, AFK seats, leaving mid-game, idle streak, take back control; disconnects and kicks off `fetchSockets()` | #47 |
 | 2026-12-13 | #47 merged. Game over, rematch, graceful shutdown, guarded room and chat handlers, two-instance concurrency tests; M2 done | #52 |
+| 2026-12-14 | #52 merged: M2 done. M3 plan added (W1 to W10) | #53 |
