@@ -44,7 +44,7 @@ milestone updates this file in the same PR:
 6. **M2 PR 6 merged, #47:** presence, disconnects and AFK bots (G2 to G4).
 7. **M2 PR 7 merged, #52:** game over, rematch, graceful shutdown and the two-instance
    concurrency tests. **M2 is done.**
-8. **Review the M3 plan** (`docs/WEB_APP_PLAN.md`). Decisions W1 to W4 were confirmed on
+8. **Review the M3 plan, #53** (`docs/WEB_APP_PLAN.md`). Decisions W1 to W4 were confirmed on
    2026-12-14:
    - staging on Vercel (web) and Railway (server, Postgres, Redis), Singapore region;
    - the providers' own domains until M7;
@@ -56,7 +56,7 @@ milestone updates this file in the same PR:
 
 | What | Where | State |
 |---|---|---|
-| M3 plan | `docs/web-app-plan` | In progress |
+| #53 M3 plan | `docs/web-app-plan` | In review |
 
 ---
 
@@ -164,7 +164,7 @@ a `TableView` contract that will map from the engine's `PlayerView`.
 |---|---|---|---|---|
 | Landing page and practice round | ✅ | "Call the Market" teaching toy (not the real rules) | `apps/web/app/page.tsx`, `src/lib/practice.ts` | #5 |
 | How to Play manual | ✅ | Manual page with index | `apps/web/app/how-to-play/` | #5 |
-| M3 plan | 🟡 | Screens, flows, staging steps, tests and eight PRs; W1 to W4 confirmed | `docs/WEB_APP_PLAN.md` | PR 1 |
+| M3 plan | 🟡 | Screens, flows, staging steps, tests and eight PRs; W1 to W4 confirmed | `docs/WEB_APP_PLAN.md` | #53 |
 | Mode select screen | ⏳ | `/play`: Bots tab (level, player count, Start Game straight to the table, W3) | n/a | n/a |
 | Room lobby screen | ✅ | Create, join by code, invite links, chat, themes | `apps/web/app/room/[code]/`, `src/components/room-lobby.tsx`, `lobby/` | #20, #31 |
 | Game table screen | 🟡 | Full layout on sample data; preview at `/dev/table` | `src/components/table/`, `src/lib/table-view.ts`, `table-sample.ts` | #31 |
@@ -288,4 +288,4 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 | 2026-12-12 | #45 merged. BullMQ timers, timeouts, bot moves and restart recovery; countdown moved to a job | #46 |
 | 2026-12-12 | #46 merged. Presence: grace period, AFK seats, leaving mid-game, idle streak, take back control; disconnects and kicks off `fetchSockets()` | #47 |
 | 2026-12-13 | #47 merged. Game over, rematch, graceful shutdown, guarded room and chat handlers, two-instance concurrency tests; M2 done | #52 |
-| 2026-12-14 | #52 merged: M2 done. M3 plan added (W1 to W10) | PR 1 |
+| 2026-12-14 | #52 merged: M2 done. M3 plan added (W1 to W10) | #53 |
