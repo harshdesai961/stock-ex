@@ -128,6 +128,7 @@ Chosen for later milestones (installed when first used): socket.io 4.8.4, @socke
 | Noto Emoji SVGs (12 files in `apps/web/public/emotes/`, not a package) | Apache-2.0 | Chosen in the lobby asset rounds: chat emotes look the same on every device. Served as static files, so no emoji library is shipped. |
 | Anton, Source Serif 4, IBM Plex Mono via `next/font` (M2 lobby themes) | SIL OFL 1.1 | Fonts of the tabloid theme chosen in the lobby asset rounds. Loaded only on room pages. |
 | lucide-react 1.65.0 (added for the landing and login screens) | ISC | Consistent, accessible SVG icons in place of emoji. Tree-shaken per icon, renders plain inline SVG (no inline styles, so the strict CSP is unaffected), actively maintained and widely used |
+| zustand 5.1.0 (M3 live game state, `apps/web`) | MIT | The spec's choice for live game state (docs/WEB_APP_PLAN.md W5). No dependencies (its React peer is optional), about 100 million downloads a week, maintained by pmndrs. Its vanilla store holds one table's latest `game:state` and the market tape, testable without React; components read it with `useStore`. |
 
 Not added on purpose: `dotenv` (Node's built-in loader), `supertest` (Node's built-in `fetch`), `eslint-plugin-react` (doesn't support ESLint 10 yet; `dangerouslySetInnerHTML` is banned with a core `no-restricted-syntax` rule instead).
 

@@ -1,8 +1,8 @@
 import { COMPANIES, LOT_SIZE, SHARES_PER_COMPANY, type CompanyId } from '@stock-ex/engine';
 
-// What the game screen draws. These shapes follow what `projectForPlayer` (engine, M1) will send:
-// public facts for everyone, and a hand only for the player it belongs to. Until the engine lands
-// the preview page fills them with sample data; afterwards only the source of the data changes.
+// What the game screen draws: public facts for everyone, and a hand only for the player it
+// belongs to. `toTableView` (game-mapper.ts) fills it from the server's `game:state`; the
+// preview page at /dev/table fills it with sample data.
 
 export type TablePhase =
   | 'TRADING'
@@ -30,13 +30,15 @@ export interface TraderView {
   readonly seat: number;
   readonly cash: number;
   readonly netWorth: number;
-  /** Net-worth change since the last settlement. */
+  /** What the last settlement's price moves did to the shares held now (0 before the first). */
   readonly netWorthChange: number;
   readonly holdings: Readonly<Partial<Record<CompanyId, number>>>;
   readonly cardsInHand: number;
   readonly lastMove: string | null;
   readonly connected: boolean;
   readonly isBot: boolean;
+  /** A Medium bot is playing this seat until its owner takes back control. */
+  readonly afk: boolean;
 }
 
 export type WindfallKind = 'SHARE_SUSPENDED' | 'LOAN_STOCK_MATURED' | 'DEBENTURE' | 'RIGHTS_ISSUE';

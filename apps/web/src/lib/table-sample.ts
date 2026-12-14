@@ -59,13 +59,13 @@ const COMPANIES: CompanyView[] = [
 const price = (id: CompanyId) => COMPANIES.find((c) => c.id === id)?.price ?? 0;
 
 function trader(
-  base: Omit<TraderView, 'netWorth'> & { holdings: Partial<Record<CompanyId, number>> },
+  base: Omit<TraderView, 'netWorth' | 'afk'> & { holdings: Partial<Record<CompanyId, number>> },
 ): TraderView {
   const shares = Object.entries(base.holdings).reduce(
     (sum, [id, qty]) => sum + qty * price(id as CompanyId),
     0,
   );
-  return { ...base, netWorth: base.cash + shares };
+  return { ...base, afk: false, netWorth: base.cash + shares };
 }
 
 const TRADERS: TraderView[] = [
