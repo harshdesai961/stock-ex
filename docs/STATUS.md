@@ -21,7 +21,7 @@ milestone updates this file in the same PR:
 |---|---|---|---|
 | M0 Secure scaffold | ✅ Done | All items except the branch ruleset (owner action) | initial commit, #13 |
 | M1 Engine, bots, simulator | ✅ Done | Engine, projection, replay, bots and simulator merged; done-when met | #33–#37, #39, #40 |
-| M2 Game server | ✅ Done | Rooms, chat, game start, moves, timers, bots, presence, game over and rematch; done-when met (integration, leak, authorization and concurrency tests) | #15, #17, #19, #23, #42–#47, PR 7 |
+| M2 Game server | ✅ Done | Rooms, chat, game start, moves, timers, bots, presence, game over and rematch; done-when met (integration, leak, authorization and concurrency tests) | #15, #17, #19, #23, #42–#47, #52 |
 | M3 Playable web app + staging | 🟡 Partly done | Landing, lobby and table screens built on sample data; not wired to real games | #5, #20, #31 |
 | M4 Accounts, privacy, persistence | 🟡 First slice | Sign-in, Google, 18+, Turnstile, email verification; no history, export or delete yet | #10, #12 |
 | M5 Polish | ⏳ Head start | Theme, lobby themes, sounds and How to Play exist from earlier PRs | #5, #10, #31 |
@@ -41,17 +41,16 @@ milestone updates this file in the same PR:
 4. **M2 PR 4 merged, #45:** `game:action` and `game:decision`, with the leak and authorization
    tests.
 5. **M2 PR 5 merged, #46:** BullMQ timers, timeouts, bot moves and restart recovery.
-6. **Review M2 PR 6, #47:** presence, disconnects and AFK bots (G2 to G4).
-7. **M2 PR 7:** game over, rematch, graceful shutdown and the two-instance concurrency tests;
-   M2's done-when is met. Branched from #47, so it goes after it.
+6. **M2 PR 6 merged, #47:** presence, disconnects and AFK bots (G2 to G4).
+7. **Review M2 PR 7, #52:** game over, rematch, graceful shutdown and the two-instance
+   concurrency tests; M2's done-when is met.
 8. **Next, M3:** wire the lobby and table screens to the real game server.
 
 ## Open pull requests and branches
 
 | What | Where | State |
 |---|---|---|
-| #47 M2 PR 6: presence and AFK | `feat/game-presence` | In review |
-| M2 PR 7: game over, rematch, shutdown | `feat/game-finish` (from `feat/game-presence`) | In progress |
+| #52 M2 PR 7: game over, rematch, shutdown | `feat/game-finish` | In review |
 
 ---
 
@@ -136,11 +135,11 @@ socket token. Redis holds room state, chat and rate-limit counters and runs the 
 | Table chat | ✅ | History of 50, profanity masking (`obscenity`), per-viewer mute, reports queue | `apps/server/src/rooms/chat*.ts`, `packages/shared/src/chat.ts` | #23 |
 | Turn and decision timers | ✅ | BullMQ 6.7.13 (ADR-0012), one `game` queue: after every change the server saves the next deadline in the snapshot and adds a delayed `timeout` job (fixed job id, Zod-checked payload); when it fires, `applyTimeout` applies the default (R5); a stale job is ignored. Host-picked turn time, 20-second decisions, one shared window per privilege step (G1, R3). The timer reaches clients inside `game:state`. The start countdown is a job too. On boot, jobs for every live game and countdown are re-added | `apps/server/src/game/game-queue.ts`, `game-rules.ts`, `game.gateway.ts`, `packages/shared/src/jobs.ts`, `apps/server/test/game-timers.int.test.ts` | #46 |
 | Bots in live games | ✅ | A delayed `bot` job (1 to 2.5 s, `node:crypto`, G6) for each bot being waited on; `chooseAction` sees only the bot's own projection and uses its saved generator, and the move goes through the same engine checks as a player's; a refused bot move is logged and the timer default applies. Tested with a whole bots-and-idle-human game to Game Over | `apps/server/src/game/game-rules.ts`, `game.gateway.ts` | #46 |
-| Graceful shutdown | ✅ | Every client event runs through `InFlight.serve` (typed `internal` reply on an exception, `unavailable` once shutdown begins); shutdown closes the BullMQ worker, waits for handlers, then closes sockets and Redis | `apps/server/src/realtime/in-flight.ts`, `apps/server/src/game/game.gateway.ts` | PR 7 |
+| Graceful shutdown | ✅ | Every client event runs through `InFlight.serve` (typed `internal` reply on an exception, `unavailable` once shutdown begins); shutdown closes the BullMQ worker, waits for handlers, then closes sockets and Redis | `apps/server/src/realtime/in-flight.ts`, `apps/server/src/game/game.gateway.ts` | #52 |
 | Reconnection and AFK takeover | ✅ | A player who drops keeps the seat for 60 s while the timer runs (G2); then, or at once if they leave (G3), or after 3 timeouts in a row (G4), a Medium bot plays it, shown as `afk` in `game:state`'s `control`; `game:takeBackControl` gives it back (own seat only; their own moves are refused until then). An `afk` job checks they are still away since the same moment, so coming back in time needs no clean-up. The room keeps each member's socket ids (tabs), so disconnects and kicks no longer use `fetchSockets()` | `apps/server/src/rooms/room-rules.ts`, `room.gateway.ts`, `apps/server/src/game/game-rules.ts`, `game.gateway.ts`, `apps/server/test/game-presence.int.test.ts` | #47 |
-| Game over and rematch | ✅ | At Game Over the room becomes `finished` and keeps the final view (seed included) for anyone joining; host-only `room:rematch` with `same-table` (countdown, new seed, same seats; AFK seats back to their owners) or `lobby` (game dropped, seats and settings kept) | `apps/server/src/rooms/room-rules.ts`, `apps/server/src/game/game.gateway.ts`, `apps/server/test/game-finish.int.test.ts` | PR 7 |
-| Replay log | ✅ | Every accepted move and timeout is logged in the snapshot; a test replays a finished game (timeouts and bot moves included) to exactly its final state | `apps/server/src/game/game-rules.ts`, `apps/server/test/game-finish.int.test.ts` | #45, PR 7 |
-| M2 tests | ✅ | Socket integration (rooms, chat, moves, timers, presence, game over), projection leak, authorization and concurrency (two instances on one Redis) tests; the concurrency and presence tests fail when their safeguard is removed on purpose | `apps/server/test/*.int.test.ts` | #17–#23, #44–#47, PR 7 |
+| Game over and rematch | ✅ | At Game Over the room becomes `finished` and keeps the final view (seed included) for anyone joining; host-only `room:rematch` with `same-table` (countdown, new seed, same seats; AFK seats back to their owners) or `lobby` (game dropped, seats and settings kept) | `apps/server/src/rooms/room-rules.ts`, `apps/server/src/game/game.gateway.ts`, `apps/server/test/game-finish.int.test.ts` | #52 |
+| Replay log | ✅ | Every accepted move and timeout is logged in the snapshot; a test replays a finished game (timeouts and bot moves included) to exactly its final state | `apps/server/src/game/game-rules.ts`, `apps/server/test/game-finish.int.test.ts` | #45, #52 |
+| M2 tests | ✅ | Socket integration (rooms, chat, moves, timers, presence, game over), projection leak, authorization and concurrency (two instances on one Redis) tests; the concurrency and presence tests fail when their safeguard is removed on purpose | `apps/server/test/*.int.test.ts` | #17–#23, #44–#47, #52 |
 | Chat moderator screen | 🚫 | Moved out of M2 (plan section 9); reports are queued | n/a | n/a |
 
 ---
@@ -279,4 +278,4 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 | 2026-12-12 | #44 merged. Game moves with idempotency, leak and authorization tests; per-viewer broadcast channels | #45 |
 | 2026-12-12 | #45 merged. BullMQ timers, timeouts, bot moves and restart recovery; countdown moved to a job | #46 |
 | 2026-12-12 | #46 merged. Presence: grace period, AFK seats, leaving mid-game, idle streak, take back control; disconnects and kicks off `fetchSockets()` | #47 |
-| 2026-12-13 | Game over, rematch, graceful shutdown, guarded room and chat handlers, two-instance concurrency tests; M2 done | PR 7 |
+| 2026-12-13 | #47 merged. Game over, rematch, graceful shutdown, guarded room and chat handlers, two-instance concurrency tests; M2 done | #52 |
