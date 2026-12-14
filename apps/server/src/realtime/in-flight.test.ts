@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import type { Logger } from '@nestjs/common';
+import { describe, expect, it, vi } from 'vitest';
 import { InFlight } from './in-flight.js';
 
 describe('InFlight', () => {
@@ -21,5 +22,23 @@ describe('InFlight', () => {
     const started = Date.now();
     await work.drain(30);
     expect(Date.now() - started).toBeLessThan(500);
+  });
+
+  it('serves client events until shutdown begins, then answers them unavailable', async () => {
+    const inFlight = new InFlight();
+    const logger = { error: vi.fn() } as unknown as Logger;
+    expect(await inFlight.serve(logger, 'e', () => Promise.resolve({ ok: true, data: 1 }))).toEqual(
+      {
+        ok: true,
+        data: 1,
+      },
+    );
+    inFlight.stopAccepting();
+    const handler = vi.fn(() => Promise.resolve({ ok: true as const, data: 2 }));
+    expect(await inFlight.serve(logger, 'e', handler)).toMatchObject({
+      ok: false,
+      error: { code: 'unavailable' },
+    });
+    expect(handler).not.toHaveBeenCalled();
   });
 });

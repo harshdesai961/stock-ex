@@ -52,6 +52,8 @@ export {
   roomJoinSchema,
   roomKickSchema,
   roomRemoveBotSchema,
+  roomRematchSchema,
+  REMATCH_MODES,
   roomSettingsSchema,
   roomUpdateSettingsSchema,
   type BotLevel,

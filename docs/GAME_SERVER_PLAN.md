@@ -206,12 +206,21 @@ belongs to the game, and a rejoin gets it with the state.
   - **same table:** a new seed and game with the same seats and bots; AFK seats go back to
     human;
   - **lobby:** status `lobby`, game snapshot deleted, settings kept.
+- A player who is not connected when the market opens (in a first game or a rematch) starts with
+  a bot in their seat (`afk`), so the table doesn't wait on timeouts; they take it back on return.
+- Anyone joining after Game Over watches and gets the final view, seed included. The stored log
+  replays to exactly the final state (tested), ready for M4's match history.
 
 ### 5.7 Graceful shutdown
 
 The server stops accepting game events (new events get an `unavailable` error) and lets the room
 queues drain; snapshots are already saved after every change. Then it closes the BullMQ worker,
 closes the sockets and quits.
+
+Built as: every client event runs through `InFlight.serve` (refused once shutdown begins,
+guarded so an exception still gets a typed reply, and tracked). Shutdown stops accepting, closes
+the worker (running jobs finish, no new ones start), waits for tracked handlers, then closes the
+sockets; their disconnect handlers finish before Redis closes.
 
 ## 6. Socket contracts (`packages/shared`)
 

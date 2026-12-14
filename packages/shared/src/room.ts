@@ -123,6 +123,13 @@ export const roomKickSchema = z.object({ memberId: memberIdSchema }).strict();
 export const roomAddBotSchema = z.object({ level: botLevelSchema.default('medium') }).strict();
 export const roomRemoveBotSchema = z.object({ memberId: memberIdSchema }).strict();
 
+/**
+ * After Game Over the host picks: the same table again (new seed, same seats and bots, after the
+ * usual countdown) or back to the lobby to change seats and settings.
+ */
+export const REMATCH_MODES = ['same-table', 'lobby'] as const;
+export const roomRematchSchema = z.object({ mode: z.enum(REMATCH_MODES) }).strict();
+
 export interface RoomMemberView {
   memberId: string;
   name: string;
