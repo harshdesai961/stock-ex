@@ -1,6 +1,7 @@
 import { Inject, Logger } from '@nestjs/common';
 import { SubscribeMessage, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
 import { chatReportSchema, chatSendSchema, type Ack, type ChatMessage } from '@stock-ex/shared';
+import { InFlight } from '../realtime/in-flight.js';
 import { LIMITS, RateLimitService } from '../realtime/rate-limit.js';
 import { badRequest, type GameServer, type GameSocket } from '../realtime/socket.gateway.js';
 import { censorChat } from './chat-filter.js';
@@ -27,6 +28,7 @@ export class ChatGateway {
     @Inject(RoomStore) private readonly rooms: RoomStore,
     @Inject(ChatStore) private readonly chat: ChatStore,
     @Inject(RateLimitService) private readonly limits: RateLimitService,
+    @Inject(InFlight) private readonly inFlight: InFlight,
   ) {}
 
   /** The caller's membership in their current room, looked up on the server every time. */
@@ -39,7 +41,11 @@ export class ChatGateway {
   }
 
   @SubscribeMessage('chat:send')
-  async send(socket: GameSocket, payload: unknown): Promise<Ack<ChatMessage>> {
+  send(socket: GameSocket, payload: unknown): Promise<Ack<ChatMessage>> {
+    return this.inFlight.serve(this.logger, 'chat:send', () => this.onSend(socket, payload));
+  }
+
+  private async onSend(socket: GameSocket, payload: unknown): Promise<Ack<ChatMessage>> {
     const input = chatSendSchema.safeParse(payload ?? {});
     if (!input.success) {
       return badRequest(
@@ -70,7 +76,11 @@ export class ChatGateway {
   }
 
   @SubscribeMessage('chat:report')
-  async report(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
+  report(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
+    return this.inFlight.serve(this.logger, 'chat:report', () => this.onReport(socket, payload));
+  }
+
+  private async onReport(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
     const input = chatReportSchema.safeParse(payload ?? {});
     if (!input.success) return badRequest('That message can’t be reported.');
     const found = await this.member(socket);

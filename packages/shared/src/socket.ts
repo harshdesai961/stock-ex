@@ -15,6 +15,7 @@ import {
   roomJoinSchema,
   roomKickSchema,
   roomRemoveBotSchema,
+  roomRematchSchema,
   roomUpdateSettingsSchema,
   type RoomJoined,
   type RoomView,
@@ -45,6 +46,8 @@ export const socketErrorCodeSchema = z.enum([
   /** The request clashes with the room as it is now: seats full, name taken, already there. */
   'conflict',
   'internal',
+  /** The server is shutting down; reconnect (the client lands on another server). */
+  'unavailable',
 ]);
 export type SocketErrorCode = z.infer<typeof socketErrorCodeSchema>;
 
@@ -79,6 +82,7 @@ export const clientEvents = {
   'room:removeBot': roomRemoveBotSchema,
   'room:start': roomEmptySchema,
   'room:cancelStart': roomEmptySchema,
+  'room:rematch': roomRematchSchema,
   'game:action': gameActionSchema,
   'game:decision': gameDecisionSchema,
   'game:takeBackControl': roomEmptySchema,
@@ -120,6 +124,7 @@ export interface ClientToServerEvents {
   'room:removeBot': Handler<'room:removeBot', null>;
   'room:start': Handler<'room:start', null>;
   'room:cancelStart': Handler<'room:cancelStart', null>;
+  'room:rematch': Handler<'room:rematch', null>;
   'game:action': Handler<'game:action', GameMoveResult>;
   'game:decision': Handler<'game:decision', GameMoveResult>;
   'game:takeBackControl': Handler<'game:takeBackControl', null>;

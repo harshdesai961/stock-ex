@@ -11,11 +11,11 @@ import {
   gameActionSchema,
   gameDecisionSchema,
   roomEmptySchema,
+  roomRematchSchema,
   type Ack,
   type GameJob,
   type GameMoveResult,
 } from '@stock-ex/shared';
-import { guarded } from '../realtime/guard.js';
 import { InFlight } from '../realtime/in-flight.js';
 import { badRequest, type GameServer, type GameSocket } from '../realtime/socket.gateway.js';
 import { BAD_PAYLOAD, failure, NOT_IN_ROOM, parse, roomChannel } from '../rooms/room.gateway.js';
@@ -71,14 +71,22 @@ export class GameGateway implements OnApplicationBootstrap, BeforeApplicationShu
     });
   }
 
-  /** Before the sockets close: let running jobs finish and stop taking new ones. */
+  /**
+   * Graceful shutdown (docs/GAME_SERVER_PLAN.md 5.7), before the sockets close: refuse new
+   * client events, let running jobs finish and take no more, then let the room queues drain.
+   * Snapshots are already saved after every change, so another server picks the games up.
+   */
   async beforeApplicationShutdown() {
+    this.inFlight.stopAccepting();
     await this.jobs.close();
+    await this.inFlight.drain(5000);
   }
 
   @SubscribeMessage('room:start')
   start(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
-    return guarded(this.logger, 'room:start', () => this.startCountdown(socket, payload));
+    return this.inFlight.serve(this.logger, 'room:start', () =>
+      this.startCountdown(socket, payload),
+    );
   }
 
   private async startCountdown(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
@@ -102,7 +110,9 @@ export class GameGateway implements OnApplicationBootstrap, BeforeApplicationShu
 
   @SubscribeMessage('room:cancelStart')
   cancelStart(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
-    return guarded(this.logger, 'room:cancelStart', () => this.stopCountdown(socket, payload));
+    return this.inFlight.serve(this.logger, 'room:cancelStart', () =>
+      this.stopCountdown(socket, payload),
+    );
   }
 
   private async stopCountdown(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
@@ -121,10 +131,40 @@ export class GameGateway implements OnApplicationBootstrap, BeforeApplicationShu
     return { ok: true, data: null };
   }
 
+  /**
+   * After Game Over, host only: the same table again (a countdown, then a new game with a new
+   * seed and the same seats) or back to the lobby (the old game is dropped).
+   */
+  @SubscribeMessage('room:rematch')
+  rematch(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
+    return this.inFlight.serve(this.logger, 'room:rematch', async () => {
+      const input = parse(roomRematchSchema, payload);
+      if (!input) return badRequest(BAD_PAYLOAD);
+      const code = socket.data.roomCode;
+      if (!code) return NOT_IN_ROOM;
+      const who = socket.data.identity.id;
+      if (input.mode === 'lobby') {
+        const outcome = await this.rooms.update(code, (room) => rules.rematchInLobby(room, who));
+        if (!outcome.ok || !outcome.room) return failure(outcome);
+        await this.games.store.delete(code);
+        this.broadcastRoom(outcome.room);
+        return { ok: true, data: null };
+      }
+      const startsAt = Date.now() + this.timing.countdownMs;
+      const outcome = await this.rooms.update(code, (room) =>
+        rules.rematchSameTable(room, who, startsAt),
+      );
+      if (!outcome.ok || !outcome.room) return failure(outcome);
+      this.broadcastRoom(outcome.room);
+      await this.jobs.add(this.countdownJob(code, startsAt), this.timing.countdownMs);
+      return { ok: true, data: null };
+    });
+  }
+
   /** A trading turn: buy, sell, pass or play a windfall. */
   @SubscribeMessage('game:action')
   action(socket: GameSocket, payload: unknown): Promise<Ack<GameMoveResult>> {
-    return guarded(this.logger, 'game:action', () => {
+    return this.inFlight.serve(this.logger, 'game:action', () => {
       const input = parse(gameActionSchema, payload);
       return input ? this.move(socket, input) : Promise.resolve(badRequest(BAD_PAYLOAD));
     });
@@ -133,7 +173,7 @@ export class GameGateway implements OnApplicationBootstrap, BeforeApplicationShu
   /** A rights offer answer, a Chairman/Director withdrawal, or Share Suspended. */
   @SubscribeMessage('game:decision')
   decision(socket: GameSocket, payload: unknown): Promise<Ack<GameMoveResult>> {
-    return guarded(this.logger, 'game:decision', () => {
+    return this.inFlight.serve(this.logger, 'game:decision', () => {
       const input = parse(gameDecisionSchema, payload);
       return input ? this.move(socket, input) : Promise.resolve(badRequest(BAD_PAYLOAD));
     });
@@ -163,7 +203,7 @@ export class GameGateway implements OnApplicationBootstrap, BeforeApplicationShu
   /** Your own seat back from the bot that played it while you were away or idle (G3, G4). */
   @SubscribeMessage('game:takeBackControl')
   takeBackControl(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
-    return guarded(this.logger, 'game:takeBackControl', async () => {
+    return this.inFlight.serve(this.logger, 'game:takeBackControl', async () => {
       if (!parse(roomEmptySchema, payload)) return badRequest(BAD_PAYLOAD);
       const code = socket.data.roomCode;
       if (!code) return NOT_IN_ROOM;
@@ -279,6 +319,7 @@ export class GameGateway implements OnApplicationBootstrap, BeforeApplicationShu
         const room = await this.rooms.get(code);
         if (room?.status !== 'countdown' || room.startsAt !== startsAt) return;
         const setup = rules.gameSetup(room);
+        const connected = new Set(room.members.filter((m) => m.connected).map((m) => m.memberId));
         const created =
           setup.players.length >= PLAYERS_MIN
             ? createGame(setup.settings, setup.players, randomBytes(16).toString('hex'))
@@ -300,9 +341,10 @@ export class GameGateway implements OnApplicationBootstrap, BeforeApplicationShu
               recent: [],
               clock,
               timer: nextTimer(null, null, created.state, { clock }, Date.now()),
+              // Someone already gone when the market opens starts with a bot in their seat.
               seats: setup.players.map((p) => ({
                 memberId: p.id,
-                control: p.isBot ? 'bot' : 'human',
+                control: p.isBot ? 'bot' : connected.has(p.id) ? 'human' : 'afk',
                 rng: Rng.fromSeed(randomBytes(16).toString('hex')).snapshot(),
                 idle: 0,
               })),
@@ -337,6 +379,12 @@ export class GameGateway implements OnApplicationBootstrap, BeforeApplicationShu
 
   private async afterChange(room: rules.RoomState, changed: Changed) {
     this.publish(room, changed.snapshot, changed.events, changed.fromVersion);
+    if (changed.snapshot.state.phase.kind === 'GAME_OVER') {
+      // In the room's queue already. The snapshot (with the seed) stays until the room expires.
+      const finished = await this.rooms.change(room.code, rules.finish);
+      if (finished.ok && finished.room) this.broadcastRoom(finished.room);
+      return;
+    }
     // The move is saved; if Redis can't take the jobs now, recovery or the next move will.
     await this.schedule(room.code, changed.snapshot).catch((error: unknown) => {
       this.logger.error({ code: room.code, error }, 'could not schedule game jobs');

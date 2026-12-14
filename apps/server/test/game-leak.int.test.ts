@@ -46,7 +46,13 @@ describe('game: nothing secret reaches a socket', () => {
   }
 
   /** Plays this seat from its own views until the game ends; refusals other than stale go in `refused`. */
-  function autoplay(socket: Socket, seed: string, received: Received[], refused: SocketError[]) {
+  function autoplay(
+    socket: Socket,
+    seed: string,
+    received: Received[],
+    refused: SocketError[],
+    replies: Promise<void>[],
+  ) {
     const rng = Rng.fromSeed(seed);
     const acted = new Set<number>();
     socket.on('game:state', ({ view }: GameStateMessage) => {
@@ -55,11 +61,12 @@ describe('game: nothing secret reaches a socket', () => {
       if (!action) return;
       acted.add(view.version);
       const event = DECISIONS.has(action.type) ? 'game:decision' : 'game:action';
-      void send(socket, event, { actionId: randomUUID(), version: view.version, action }).then(
-        (reply: Ack<unknown>) => {
+      const sent = send(socket, event, { actionId: randomUUID(), version: view.version, action });
+      replies.push(
+        sent.then((reply: Ack<unknown>) => {
           received.push({ event: `ack:${event}`, json: JSON.stringify(reply), payload: reply });
           if (!reply.ok && reply.error.engineCode !== 'STALE_VERSION') refused.push(reply.error);
-        },
+        }),
       );
     });
   }
@@ -88,8 +95,9 @@ describe('game: nothing secret reaches a socket', () => {
     data(await send<RoomJoined>(watcher, 'room:join', { code, as: 'spectator' }));
 
     const refused: SocketError[] = [];
+    const replies: Promise<void>[] = [];
     players.forEach((s, i) => {
-      autoplay(s, String(i + 1).repeat(32), logs.get(s) ?? [], refused);
+      autoplay(s, String(i + 1).repeat(32), logs.get(s) ?? [], refused, replies);
     });
     const over = new Promise<PlayerView>((resolve) => {
       watcher.on('game:state', ({ view }: GameStateMessage) => {
@@ -100,6 +108,8 @@ describe('game: nothing secret reaches a socket', () => {
     data(await send(host, 'room:start'));
     await firstState;
     const final = await over;
+    // The last move's reply can arrive after the final state; it is searched like the rest.
+    await Promise.all(replies);
 
     expect(refused).toEqual([]);
     const seed = final.seed;

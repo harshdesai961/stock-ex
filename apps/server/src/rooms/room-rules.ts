@@ -397,6 +397,28 @@ export function cancelCountdown(room: RoomState, byIdentityId: string): Outcome 
 
 const STOPPED = (): Outcome => fail('conflict', 'That countdown was stopped.');
 
+/** The game reached Game Over: seats stay fixed until the host picks a rematch. */
+export function finish(room: RoomState): Outcome {
+  if (room.status !== 'playing') return fail('conflict', 'No game is running.');
+  return { ok: true, room: { ...room, status: 'finished' } };
+}
+
+const NOT_OVER = (): Outcome => fail('conflict', 'The game isn’t over yet.');
+
+/** Same table again: the usual countdown, then a new game with a new seed and the same seats. */
+export function rematchSameTable(room: RoomState, byIdentityId: string, startsAt: number): Outcome {
+  if (!hostOf(room, byIdentityId)) return fail('forbidden', 'Only the host can start a rematch.');
+  if (room.status !== 'finished') return NOT_OVER();
+  return { ok: true, room: { ...room, status: 'countdown', startsAt } };
+}
+
+/** Back to the lobby: seats and settings can change again; the old game is dropped. */
+export function rematchInLobby(room: RoomState, byIdentityId: string): Outcome {
+  if (!hostOf(room, byIdentityId)) return fail('forbidden', 'Only the host can start a rematch.');
+  if (room.status !== 'finished') return NOT_OVER();
+  return { ok: true, room: { ...room, status: 'lobby', startsAt: null } };
+}
+
 /** The countdown ending at `startsAt` ran out and its game was created: the market is open. */
 export function openMarket(room: RoomState, startsAt: number): Outcome {
   if (room.status !== 'countdown' || room.startsAt !== startsAt) return STOPPED();

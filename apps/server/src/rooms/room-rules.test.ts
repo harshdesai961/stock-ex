@@ -6,6 +6,7 @@ import {
   addBot,
   cancelCountdown,
   disconnect,
+  finish,
   gameSetup,
   join,
   joinedAs,
@@ -13,6 +14,8 @@ import {
   leave,
   newRoom,
   openMarket,
+  rematchInLobby,
+  rematchSameTable,
   removeBot,
   spectate,
   startCountdown,
@@ -287,5 +290,66 @@ describe('opening the market', () => {
     expect(viewerOf(room, asha.id)).toBe(view(room).seats[0]?.memberId);
     expect(viewerOf(room, ravi.id)).toBeNull();
     expect(viewerOf(room, 'nobody')).toBeNull();
+  });
+});
+
+describe('presence and game over', () => {
+  const AT = 1_000;
+  const playing = () => {
+    const room = ok(
+      join(newRoom('AB2CD', asha, SETTINGS, mid(), SOCKET), ravi, 'player', mid(), 'r-1'),
+    );
+    return ok(openMarket(ok(startCountdown(room, asha.id, AT)), AT));
+  };
+
+  it('keeps a player connected while another tab is open, and marks them away after the last', () => {
+    const room = ok(join(playing(), ravi, 'player', mid(), 'r-2'));
+    const one = disconnect(room, ravi.id, 'r-1', NOW);
+    expect(one.ok && one.away).toBeUndefined();
+    expect(view(ok(one)).seats[1]?.connected).toBe(true);
+    const both = disconnect(ok(one), ravi.id, 'r-2', NOW);
+    const ravisId = viewerOf(room, ravi.id);
+    expect(both.ok && both.away).toEqual({ memberId: ravisId, since: NOW });
+    // A socket the room doesn't know changes nothing.
+    expect(disconnect(ok(both), ravi.id, 'r-9', NOW + 5)).toMatchObject({
+      ok: true,
+      room: ok(both),
+    });
+  });
+
+  it('clears the away mark when they come back', () => {
+    const away = ok(disconnect(playing(), ravi.id, 'r-1', NOW));
+    const back = ok(join(away, ravi, 'player', mid(), 'r-3'));
+    expect(back.members.find((m) => m.identityId === ravi.id)).toMatchObject({
+      connected: true,
+      awaySince: null,
+      sockets: ['r-3'],
+    });
+  });
+
+  it('signals an away player only while a game runs', () => {
+    const lobby = ok(
+      join(newRoom('AB2CD', asha, SETTINGS, mid(), SOCKET), ravi, 'player', mid(), 'r-1'),
+    );
+    const outcome = disconnect(lobby, ravi.id, 'r-1', NOW);
+    expect(outcome.ok && outcome.away).toBeUndefined();
+    const left = leave(playing(), ravi.id, NOW);
+    expect(left.ok && left.away?.since).toBe(NOW);
+  });
+
+  it('finishes a running game, then lets only the host pick a rematch', () => {
+    expect(errorCode(rematchSameTable(playing(), asha.id, AT))).toBe('conflict');
+    const done = ok(finish(playing()));
+    expect(done.status).toBe('finished');
+    expect(errorCode(finish(done))).toBe('conflict');
+    expect(errorCode(rematchSameTable(done, ravi.id, AT))).toBe('forbidden');
+    expect(errorCode(rematchInLobby(done, ravi.id))).toBe('forbidden');
+    expect(ok(rematchSameTable(done, asha.id, AT + 5))).toMatchObject({
+      status: 'countdown',
+      startsAt: AT + 5,
+    });
+    const lobby = ok(rematchInLobby(done, asha.id));
+    expect(lobby).toMatchObject({ status: 'lobby', startsAt: null });
+    expect(view(lobby).seats.filter(Boolean)).toHaveLength(2);
   });
 });

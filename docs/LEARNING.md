@@ -107,3 +107,43 @@ fast-check runs the same check over hundreds of random seeds and games. When one
 ### Bots that see only what a player sees
 Every bot is a function of its own `PlayerView` and its own seeded generator. Medium buys what its cards favour. Hard also counts cards (each company's cards sum to zero), aims for Chairman and Director, weighs the currency cards and uses Share Suspended against the leader. Over 1,000 simulated games Hard finished ahead of Easy in 74.5% of pairings (the target was over 60%). The M6 LLM bot will implement the same contract.
 → `packages/engine/src/bots/`, `pnpm sim -- --games 1000`
+
+
+## Milestone 2: the game server
+
+### One room, one queue, one compare-and-set
+Every change to a room or its game runs in an in-process queue keyed by the room code, so two
+messages for the same table never interleave on one server. Across servers, each save is a Redis
+compare-and-set: if another server changed the room first, the change is retried on the new
+state. Concurrency tests fire 20 moves at once from two servers; exactly one lands.
+→ `apps/server/src/store/keyed-queue.ts`, `keyed-store.ts`, `test/game-concurrency.int.test.ts`
+
+### Version numbers and action ids
+Each move names the game version it was made against and carries a random `actionId`. A stale
+version is refused, and a resent `actionId` gets its first reply without being applied again, so
+double clicks, retries after a dropped connection and racing tabs are all harmless.
+→ `apps/server/src/game/game-rules.ts` (`applyMove`)
+
+### Each viewer has its own channel
+Every seat and the spectators get their own Socket.IO channel. The server sends each channel its
+own projection, so a hand can only ever reach its owner, and a broadcast never waits on other
+servers. A test plays a whole game and searches every message for other hands, the seed and ids.
+→ `apps/server/src/game/game-views.ts`, `test/game-leak.int.test.ts`
+
+### Timers that survive a restart
+Turn timers, bot moves, the start countdown and the away check are BullMQ delayed jobs stored in
+Redis, with ids built from the room and version, so adding one twice keeps one and a late one
+finds the game has moved on. If a server stops, another server's worker fires its timers.
+→ `apps/server/src/game/game-queue.ts`, `test/game-timers.int.test.ts`
+
+### Bots stand in, people take over again
+A player who drops keeps the seat for 60 seconds; then, or straight away if they leave, or after
+3 timeouts in a row, a Medium bot plays it. The away check is a job that only acts if the player
+is still away since the same moment, so coming back in time needs no clean-up.
+→ `apps/server/src/game/game.gateway.ts` (`afk`, `takeBackControl`), `test/game-presence.int.test.ts`
+
+### Shutting down without dropping a move
+On shutdown the server refuses new messages with `unavailable`, lets running jobs and handlers
+finish, then closes its sockets and Redis connections. Because every change is saved before
+anyone is told, another server can carry on from the snapshot.
+→ `apps/server/src/realtime/in-flight.ts`, `redis-io.adapter.ts`

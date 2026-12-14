@@ -65,7 +65,11 @@ export class RoomGateway implements OnGatewayDisconnect<GameSocket> {
   ) {}
 
   @SubscribeMessage('room:create')
-  async create(socket: GameSocket, payload: unknown): Promise<Ack<RoomJoined>> {
+  create(socket: GameSocket, payload: unknown): Promise<Ack<RoomJoined>> {
+    return this.inFlight.serve(this.logger, 'room:create', () => this.onCreate(socket, payload));
+  }
+
+  private async onCreate(socket: GameSocket, payload: unknown): Promise<Ack<RoomJoined>> {
     const input = parse(roomCreateSchema, payload);
     if (!input) return badRequest(BAD_PAYLOAD);
     const { identity } = socket.data;
@@ -80,7 +84,11 @@ export class RoomGateway implements OnGatewayDisconnect<GameSocket> {
   }
 
   @SubscribeMessage('room:join')
-  async join(socket: GameSocket, payload: unknown): Promise<Ack<RoomJoined>> {
+  join(socket: GameSocket, payload: unknown): Promise<Ack<RoomJoined>> {
+    return this.inFlight.serve(this.logger, 'room:join', () => this.onJoin(socket, payload));
+  }
+
+  private async onJoin(socket: GameSocket, payload: unknown): Promise<Ack<RoomJoined>> {
     const input = parse(roomJoinSchema, payload);
     if (!input) return badRequest('Check the room code and try again.');
     if (socket.data.roomCode !== input.code) await this.leaveCurrent(socket);
@@ -91,17 +99,25 @@ export class RoomGateway implements OnGatewayDisconnect<GameSocket> {
   }
 
   @SubscribeMessage('room:takeSeat')
-  takeSeat(socket: GameSocket, payload: unknown) {
-    return this.change(socket, payload, rules.takeSeat);
+  takeSeat(socket: GameSocket, payload: unknown): Promise<Ack<RoomJoined>> {
+    return this.inFlight.serve(this.logger, 'room:takeSeat', () =>
+      this.change(socket, payload, rules.takeSeat),
+    );
   }
 
   @SubscribeMessage('room:spectate')
-  spectate(socket: GameSocket, payload: unknown) {
-    return this.change(socket, payload, rules.spectate);
+  spectate(socket: GameSocket, payload: unknown): Promise<Ack<RoomJoined>> {
+    return this.inFlight.serve(this.logger, 'room:spectate', () =>
+      this.change(socket, payload, rules.spectate),
+    );
   }
 
   @SubscribeMessage('room:leave')
-  async leave(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
+  leave(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
+    return this.inFlight.serve(this.logger, 'room:leave', () => this.onLeave(socket, payload));
+  }
+
+  private async onLeave(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
     if (!parse(roomEmptySchema, payload)) return badRequest(BAD_PAYLOAD);
     if (!socket.data.roomCode) return NOT_IN_ROOM;
     await this.leaveCurrent(socket);
@@ -109,7 +125,11 @@ export class RoomGateway implements OnGatewayDisconnect<GameSocket> {
   }
 
   @SubscribeMessage('room:kick')
-  async kick(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
+  kick(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
+    return this.inFlight.serve(this.logger, 'room:kick', () => this.onKick(socket, payload));
+  }
+
+  private async onKick(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
     const input = parse(roomKickSchema, payload);
     if (!input) return badRequest(BAD_PAYLOAD);
     const code = socket.data.roomCode;
@@ -124,7 +144,13 @@ export class RoomGateway implements OnGatewayDisconnect<GameSocket> {
   }
 
   @SubscribeMessage('room:updateSettings')
-  async updateSettings(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
+  updateSettings(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
+    return this.inFlight.serve(this.logger, 'room:updateSettings', () =>
+      this.onUpdateSettings(socket, payload),
+    );
+  }
+
+  private async onUpdateSettings(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
     const input = parse(roomUpdateSettingsSchema, payload);
     if (!input) return badRequest('Those settings aren’t allowed.');
     return this.hostChange(socket, (room, identityId) =>
@@ -133,7 +159,11 @@ export class RoomGateway implements OnGatewayDisconnect<GameSocket> {
   }
 
   @SubscribeMessage('room:addBot')
-  async addBot(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
+  addBot(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
+    return this.inFlight.serve(this.logger, 'room:addBot', () => this.onAddBot(socket, payload));
+  }
+
+  private async onAddBot(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
     const input = parse(roomAddBotSchema, payload);
     if (!input) return badRequest(BAD_PAYLOAD);
     if (!socket.data.roomCode) return NOT_IN_ROOM;
@@ -145,7 +175,13 @@ export class RoomGateway implements OnGatewayDisconnect<GameSocket> {
   }
 
   @SubscribeMessage('room:removeBot')
-  async removeBot(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
+  removeBot(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
+    return this.inFlight.serve(this.logger, 'room:removeBot', () =>
+      this.onRemoveBot(socket, payload),
+    );
+  }
+
+  private async onRemoveBot(socket: GameSocket, payload: unknown): Promise<Ack<null>> {
     const input = parse(roomRemoveBotSchema, payload);
     if (!input) return badRequest(BAD_PAYLOAD);
     return this.hostChange(socket, (room, identityId) =>
