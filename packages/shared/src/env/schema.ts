@@ -64,6 +64,8 @@ export const serverEnvSchema = commonEnvSchema.extend({
   ROOM_TTL_SECONDS: z.coerce.number().int().min(60).default(21600),
   SENTRY_DSN: optional(url),
   FEATURE_AI: booleanFlag.default(false),
+  /** `fast` shortens every game timer for end-to-end tests; refused in production. */
+  GAME_CLOCK: z.enum(['normal', 'fast']).default('normal'),
 });
 
 export const webEnvSchema = commonEnvSchema.extend({

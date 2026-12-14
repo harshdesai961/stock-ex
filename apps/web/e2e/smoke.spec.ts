@@ -29,7 +29,7 @@ test('landing page sends a nonce-based CSP and hardening headers', async ({ page
   expect(headers['x-powered-by']).toBeUndefined();
 });
 
-for (const path of ['/', '/how-to-play']) {
+for (const path of ['/', '/how-to-play', '/play']) {
   test(`${path} runs under the CSP without violations`, async ({ page }) => {
     const violations: string[] = [];
     page.on('console', (message) => {
@@ -92,9 +92,6 @@ test('the room panel checks the nickname and code, then opens the room page', as
 
   await page.getByRole('button', { name: 'Pick a random nickname' }).click();
   await expect(page.getByLabel(/Your nickname/)).not.toHaveValue('');
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('Quick play opens with public rooms');
-
   await page.getByLabel('Room code').fill('ab1');
   await page.getByRole('button', { name: 'Join' }).click();
   await expect(page.getByRole('status')).toContainText('5 characters');
@@ -108,6 +105,19 @@ test('the room panel checks the nickname and code, then opens the room page', as
   await page.getByRole('button', { name: 'Join' }).click();
   await expect(page).toHaveURL(/\/room\/AB2CD$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('AB2CD');
+});
+
+test('Play opens the mode select with Bots ready and the rest coming soon', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Pick a random nickname' }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page).toHaveURL(/\/play$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Choose a game');
+  await expect(page.getByRole('button', { name: /Casual/ })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+  await expect(page.getByLabel(/Your nickname/)).not.toHaveValue('');
 });
 
 test('motion can be paused', async ({ page }) => {

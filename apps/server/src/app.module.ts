@@ -6,7 +6,7 @@ import { HealthController } from './health/health.controller.js';
 import { GameGateway } from './game/game.gateway.js';
 import { GameQueue } from './game/game-queue.js';
 import { GameStore } from './game/game-store.js';
-import { DEFAULT_TIMING, GAME_TIMING, type GameTiming } from './game/timing.js';
+import { GAME_TIMING, timingFor, type GameTiming } from './game/timing.js';
 import { HealthService } from './health/health.service.js';
 import { InFlight } from './realtime/in-flight.js';
 import { RateLimitService } from './realtime/rate-limit.js';
@@ -51,7 +51,7 @@ export class AppModule {
         ChatStore,
         ChatGateway,
         // Games: snapshots in Redis, BullMQ timers and bots, per-viewer views.
-        { provide: GAME_TIMING, useValue: { ...DEFAULT_TIMING, ...options.timing } },
+        { provide: GAME_TIMING, useValue: { ...timingFor(env), ...options.timing } },
         GameStore,
         GameQueue,
         GameGateway,

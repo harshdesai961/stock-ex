@@ -1,0 +1,88 @@
+name: Deploy staging
+
+# Staging follows main (docs/WEB_APP_PLAN.md W10, docs/DEPLOYMENT.md): after CI passes on a push
+# to main in this repository, migrate the staging database, deploy the game server to Railway
+# and the web app to Vercel, then check both answer. Secrets live in the GitHub `staging`
+# environment, never in the repository.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time, and never cancel one halfway through.
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+env:
+  TURBO_TELEMETRY_DISABLED: '1'
+  NEXT_TELEMETRY_DISABLED: '1'
+  # The CLIs run with npx at fixed versions; they are not project dependencies (DECISIONS.md).
+  RAILWAY_CLI: '@railway/cli@5.81.1'
+  VERCEL_CLI: 'vercel@69.1.0'
+
+jobs:
+  deploy:
+    name: Migrate, deploy server and web, check health
+    # Only a green CI run for a push to main in this repository; a pull request from a fork
+    # (even one from a branch named main) never reaches the staging secrets.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: staging
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Exactly the commit CI tested.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm turbo run build --filter=@stock-ex/db...
+
+      - name: Migrate the staging database
+        env:
+          DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+          DATABASE_MIGRATION_URL: ${{ secrets.STAGING_DATABASE_MIGRATION_URL }}
+          APP_DB_USER: ${{ secrets.STAGING_APP_DB_USER }}
+          APP_DB_PASSWORD: ${{ secrets.STAGING_APP_DB_PASSWORD }}
+        run: |
+          pnpm --filter @stock-ex/db db:roles
+          pnpm --filter @stock-ex/db db:migrate
+
+      - name: Deploy the game server to Railway
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_SERVICE: ${{ vars.RAILWAY_SERVICE }}
+        run: npx --yes "$RAILWAY_CLI" up --ci --service "$RAILWAY_SERVICE"
+
+      - name: Deploy the web app to Vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          npx --yes "$VERCEL_CLI" pull --yes --environment=production --token="$VERCEL_TOKEN"
+          npx --yes "$VERCEL_CLI" build --prod --token="$VERCEL_TOKEN"
+          npx --yes "$VERCEL_CLI" deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+
+      - name: Check both answer
+        env:
+          SERVER_URL: ${{ vars.STAGING_SERVER_URL }}
+          WEB_URL: ${{ vars.STAGING_WEB_URL }}
+        run: |
+          curl --fail --silent --show-error --retry 12 --retry-delay 10 --retry-all-errors "$SERVER_URL/health"
+          curl --fail --silent --show-error --retry 12 --retry-delay 10 --retry-all-errors "$WEB_URL/api/health"

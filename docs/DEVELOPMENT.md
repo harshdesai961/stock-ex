@@ -150,6 +150,12 @@ Things to know:
 - Staging and production each get their **own** client with their own HTTPS URLs; publishing the consent screen (leaving *Testing*) needs a privacy-policy URL, which arrives in M4.
 - If the email already has a password account, Google joins it only once that account's email is confirmed; otherwise the login page explains what to do. Google's profile photo is not stored (avatars come from our fixed set).
 
+#### Game clock (M3)
+
+| Variable | Needed for | Default / local value |
+|---|---|---|
+| `GAME_CLOCK` | How long the game server's timers run | `normal`. `fast` turns every timer into seconds (3-second turns, 1.5-second decisions, quick bots) so the Playwright multiplayer test can finish a game; Playwright starts its own server with it. The server refuses `fast` when `NODE_ENV=production`. |
+
 `docs/EMAIL.md` walks through filling in the SMTP values for Gmail, Brevo, Resend and Mailtrap. `RESEND_API_KEY` was removed: Resend is now used through its SMTP server like any other provider. An old `RESEND_API_KEY` line in your `.env` is ignored and can be deleted.
 
 ### 4.4 One-command setup (after M0)

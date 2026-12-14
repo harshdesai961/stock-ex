@@ -59,6 +59,20 @@ export interface TableHandlers {
   onBuy?: ((companyId: CompanyId) => void) | undefined;
   onSell?: ((companyId: CompanyId) => void) | undefined;
   onPass?: (() => void) | undefined;
+  /**
+   * The server's limits for this turn (its legal actions). When given, Buy and Sell follow them
+   * instead of the table's own guess, which the dev preview uses.
+   */
+  limits?:
+    | {
+        maxBuy: Readonly<Record<CompanyId, number>>;
+        maxSell: Readonly<Record<CompanyId, number>>;
+      }
+    | null
+    | undefined;
+  /** Windfall cards in your hand that can be played now; each becomes a button. */
+  playableCards?: ReadonlySet<string> | undefined;
+  onPlayCard?: ((cardId: string) => void) | undefined;
 }
 
 export interface TableChatFeed {
@@ -95,7 +109,7 @@ function signals(hand: readonly CardView[]): { id: CompanyId; total: number }[] 
   return [...totals].map(([id, total]) => ({ id, total }));
 }
 
-function Hand({ view }: { view: TableView }) {
+function Hand({ view, handlers }: { view: TableView; handlers: TableHandlers }) {
   if (!view.hand) {
     return (
       <section className="gt-hand" aria-labelledby="hand-heading">
@@ -138,7 +152,18 @@ function Hand({ view }: { view: TableView }) {
       <ul className="gt-cards">
         {view.hand.map((card) => (
           <li key={card.id}>
-            <GameCard card={card} />
+            {handlers.playableCards?.has(card.id) && handlers.onPlayCard ? (
+              <button
+                type="button"
+                className="gt-card-play"
+                onClick={() => handlers.onPlayCard?.(card.id)}
+              >
+                <GameCard card={card} />
+                <span className="gt-card-play-label">Tap to play</span>
+              </button>
+            ) : (
+              <GameCard card={card} />
+            )}
           </li>
         ))}
       </ul>
@@ -194,6 +219,8 @@ export function GameTable({
   handlers = {},
   chat,
   showAds = true,
+  notice,
+  children,
 }: {
   view: TableView;
   handlers?: TableHandlers;
@@ -201,6 +228,10 @@ export function GameTable({
   chat?: TableChatFeed;
   /** False for paid tiers: no ad space at all. */
   showAds?: boolean;
+  /** A banner over the board: reconnecting, a bot playing for you, a decision waiting. */
+  notice?: ReactNode;
+  /** Extra dialogs the live game opens (trades, decisions, game over). */
+  children?: ReactNode;
 }) {
   const page = useRef<HTMLDivElement>(null);
   const details = useRoomDetails();
@@ -225,6 +256,27 @@ export function GameTable({
       return { buyBlocked: 'Spectators can’t trade', sellBlocked: 'Spectators can’t trade' };
     if (!yourTurn) return { buyBlocked: 'Wait for your turn', sellBlocked: 'Wait for your turn' };
     const held = you.holdings[company.id] ?? 0;
+    const { limits } = handlers;
+    if (limits) {
+      const canBuy = (new Map(Object.entries(limits.maxBuy)).get(company.id) ?? 0) >= LOT_SIZE;
+      const canSell = (new Map(Object.entries(limits.maxSell)).get(company.id) ?? 0) >= LOT_SIZE;
+      return {
+        buyBlocked: canBuy
+          ? null
+          : company.price === 0
+            ? 'Insolvent: no trading this period'
+            : company.bankShares < LOT_SIZE
+              ? 'The bank has no shares left'
+              : 'Not enough cash for 1,000 shares',
+        sellBlocked: canSell
+          ? null
+          : company.price === 0
+            ? 'Insolvent: no trading this period'
+            : 'You hold none',
+        onBuy: handlers.onBuy ? () => handlers.onBuy?.(company.id) : undefined,
+        onSell: handlers.onSell ? () => handlers.onSell?.(company.id) : undefined,
+      };
+    }
     return {
       buyBlocked:
         company.bankShares < LOT_SIZE
@@ -423,6 +475,12 @@ export function GameTable({
           </div>
         </header>
 
+        {notice ? (
+          <div className="gt-notice" role="status">
+            {notice}
+          </div>
+        ) : null}
+
         <div className="gt-cols">
           <section className="gt-col gt-col-traders" aria-labelledby="traders-heading">
             <div className="gt-col-head">
@@ -497,7 +555,7 @@ export function GameTable({
           </div>
 
           <div className="gt-col-hand">
-            <Hand view={view} />
+            <Hand view={view} handlers={handlers} />
           </div>
         </div>
 
@@ -536,6 +594,7 @@ export function GameTable({
         >
           <RulesCard />
         </TableDialog>
+        {children}
       </div>
 
       {railAd ? <AdSlot size="rail" /> : null}

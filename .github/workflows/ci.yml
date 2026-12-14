@@ -73,7 +73,12 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: cp .github/ci.env .env
+      # The multiplayer and bot tests play real games: Playwright starts the game server
+      # (GAME_CLOCK=fast), which needs Postgres and Redis.
+      - run: docker compose up -d --wait --wait-timeout 120
       - run: pnpm turbo run build --filter=./packages/*
+      - run: pnpm --filter @stock-ex/db db:roles
+      - run: pnpm --filter @stock-ex/db db:migrate
       - run: pnpm --filter @stock-ex/web exec playwright install --with-deps chromium
       - run: pnpm test:e2e
       - if: failure()

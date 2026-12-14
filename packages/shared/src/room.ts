@@ -129,6 +129,7 @@ export const roomRemoveBotSchema = z.object({ memberId: memberIdSchema }).strict
  */
 export const REMATCH_MODES = ['same-table', 'lobby'] as const;
 export const roomRematchSchema = z.object({ mode: z.enum(REMATCH_MODES) }).strict();
+export type RematchMode = (typeof REMATCH_MODES)[number];
 
 export interface RoomMemberView {
   memberId: string;

@@ -2,6 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 // E2E_PORT lets the tests run next to a dev server that is already using 3000.
 const PORT = Number(process.env.E2E_PORT ?? 3000);
+const SERVER_PORT = Number(process.env.SERVER_PORT ?? 4000);
 
 export default defineConfig({
   testDir: './e2e',
@@ -17,11 +18,23 @@ export default defineConfig({
     actionTimeout: 10_000,
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
-  // Reuses `pnpm dev` if it's already running; otherwise starts a production build.
-  webServer: {
-    command: `pnpm build && pnpm exec next start --port ${PORT}`,
-    url: `http://localhost:${PORT}/api/health`,
-    reuseExistingServer: !process.env.CI,
-    timeout: 180_000,
-  },
+  // Each reuses a server that is already running (`pnpm dev`) outside CI; otherwise it starts a
+  // production build. The game server runs the fast clock (docs/WEB_APP_PLAN.md W9) so the
+  // multiplayer test can finish a game. A reused `pnpm dev` server keeps the normal clock unless
+  // GAME_CLOCK=fast is in .env (docs/DEVELOPMENT.md).
+  webServer: [
+    {
+      command: 'pnpm --filter @stock-ex/server build && pnpm --filter @stock-ex/server start',
+      url: `http://localhost:${SERVER_PORT}/health`,
+      env: { GAME_CLOCK: 'fast', NODE_ENV: 'test' },
+      reuseExistingServer: !process.env.CI,
+      timeout: 180_000,
+    },
+    {
+      command: `pnpm build && pnpm exec next start --port ${PORT}`,
+      url: `http://localhost:${PORT}/api/health`,
+      reuseExistingServer: !process.env.CI,
+      timeout: 180_000,
+    },
+  ],
 });

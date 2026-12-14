@@ -19,7 +19,8 @@ export interface GameTableState {
   readonly lastMoves: Readonly<Record<string, string>>;
   /** `toVersion` of the last events added to the tape; -1 before any. */
   readonly eventsVersion: number;
-  /** When this tab first saw the game (server clock, epoch ms). */
+  /** When the market opened (server clock, epoch ms); when this tab first saw the game if the
+   * server didn't say. */
   readonly startedAt: number | null;
   /** Server clock minus this computer's clock, in ms (server-clock.ts). */
   readonly offset: number;
@@ -29,6 +30,8 @@ export interface GameTableState {
   /** Adds a batch to the tape once; a batch already seen is ignored. */
   readonly receiveEvents: (message: GameEventsMessage) => void;
   readonly setOffset: (offset: number) => void;
+  /** Forgets the game (back to the lobby, or a rematch's countdown); keeps the clock offset. */
+  readonly reset: () => void;
   /** Now on the server's clock. */
   readonly serverNow: () => number;
 }
@@ -36,14 +39,22 @@ export interface GameTableState {
 export type GameTableStore = StoreApi<GameTableState>;
 
 /** `now` is this computer's clock; tests pass a fixed one. */
+const EMPTY = {
+  message: null,
+  tape: [],
+  lastMoves: {},
+  eventsVersion: -1,
+  startedAt: null,
+} as const satisfies Partial<GameTableState>;
+
 export function createGameStore(now: () => number = Date.now): GameTableStore {
   return createStore<GameTableState>()((set, get) => ({
-    message: null,
-    tape: [],
-    lastMoves: {},
-    eventsVersion: -1,
-    startedAt: null,
+    ...EMPTY,
     offset: 0,
+
+    reset: () => {
+      set({ ...EMPTY });
+    },
 
     serverNow: () => now() + get().offset,
 
@@ -54,7 +65,7 @@ export function createGameStore(now: () => number = Date.now): GameTableStore {
     receiveState: (message) => {
       const { message: held, startedAt, serverNow } = get();
       if (held && message.view.version < held.view.version) return;
-      set({ message, startedAt: startedAt ?? serverNow() });
+      set({ message, startedAt: message.startedAt ?? startedAt ?? serverNow() });
     },
 
     receiveEvents: ({ toVersion, events }) => {

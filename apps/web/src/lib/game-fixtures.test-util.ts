@@ -60,6 +60,7 @@ export function stateMessage(
 ): GameStateMessage {
   return {
     view: projectForPlayer(state, viewer),
+    startedAt: null,
     timer: null,
     control: Object.fromEntries(
       state.players.map((p) => [p.id, p.isBot ? ('bot' as const) : ('human' as const)]),
