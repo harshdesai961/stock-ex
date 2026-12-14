@@ -9,6 +9,8 @@ import {
   nicknameSchema,
   type Ack,
   type ChatMessage,
+  type GameEventsMessage,
+  type GameStateMessage,
   type RoomJoined,
   type RoomMemberView,
   type RoomRole,
@@ -18,7 +20,10 @@ import { Armchair, Copy, Eye, Link2, LogOut, Volume2, VolumeX } from 'lucide-rea
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useSyncExternalStore, type SyntheticEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { connectGameSocket, gameSocket, rememberNickname, savedNickname } from '@/lib/game-socket';
+import { createGameStore } from '@/lib/game-store';
+import { measureServerOffset } from '@/lib/server-clock';
 import { roomNews, type NewsItem } from '@/lib/lobby-news';
 import {
   DEFAULT_LOBBY_THEME,
@@ -31,7 +36,10 @@ import {
   type LobbyThemeId,
 } from '@/lib/lobby-themes';
 import { isMuted, playSound, setMuted, subscribeToMute } from '@/lib/sounds';
+import { LiveTable } from './live-table';
+import { Countdown } from './lobby/countdown';
 import { PressGallery } from './lobby/press-gallery';
+import { TableSettings } from './lobby/table-settings';
 import { TraderDesk } from './lobby/trader-desk';
 import { RoomChat } from './room-chat';
 
@@ -69,6 +77,10 @@ export function RoomLobby({ code, signedInAs }: { code: string; signedInAs?: str
   const [offline, setOffline] = useState(false);
   const [chat, setChat] = useState<ChatMessage[]>([]);
   const [news, setNews] = useState<NewsItem[]>([]);
+  /** Successful joins so far; the live table resends a lost move after each rejoin. */
+  const [rejoined, setRejoined] = useState(0);
+  // One game store for as long as this page is open; it is cleared between games.
+  const [store] = useState(() => createGameStore());
   const joined = useRef(false);
   const started = useRef(false);
   const lastRoom = useRef<RoomView | null>(null);
@@ -95,6 +107,11 @@ export function RoomLobby({ code, signedInAs }: { code: string; signedInAs?: str
       setChat(reply.data.chat);
       setPhase('in');
       setStatus('');
+      setRejoined((n) => n + 1);
+      // Line the countdowns up with the server's clock (W7); the local clock is the fallback.
+      void measureServerOffset(gameSocket()).then((offset) => {
+        if (offset !== null) store.getState().setOffset(offset);
+      });
       return;
     }
     const { code: problem, message } = reply.error;
@@ -130,6 +147,8 @@ export function RoomLobby({ code, signedInAs }: { code: string; signedInAs?: str
       // Turn the change into ticker lines, and a sound for arrivals and departures.
       const fresh = roomNews(lastRoom.current, next);
       lastRoom.current = next;
+      // Back to the lobby, or a rematch's countdown: the finished game is over for this page.
+      if (next.status === 'lobby' || next.status === 'countdown') store.getState().reset();
       setRoom(next);
       if (fresh.length > 0) {
         setNews((current) => [...fresh.reverse(), ...current].slice(0, NEWS_KEPT));
@@ -161,13 +180,23 @@ export function RoomLobby({ code, signedInAs }: { code: string; signedInAs?: str
     const onDisconnect = () => {
       if (joined.current) setOffline(true);
     };
+    const onGameState = (message: GameStateMessage) => {
+      store.getState().receiveState(message);
+    };
+    const onGameEvents = (message: GameEventsMessage) => {
+      store.getState().receiveEvents(message);
+    };
     socket.on('room:state', onState);
+    socket.on('game:state', onGameState);
+    socket.on('game:events', onGameEvents);
     socket.on('chat:message', onChat);
     socket.on('room:removed', onRemoved);
     socket.on('connect', onConnect);
     socket.on('disconnect', onDisconnect);
     return () => {
       socket.off('room:state', onState);
+      socket.off('game:state', onGameState);
+      socket.off('game:events', onGameEvents);
       socket.off('chat:message', onChat);
       socket.off('room:removed', onRemoved);
       socket.off('connect', onConnect);
@@ -185,10 +214,20 @@ export function RoomLobby({ code, signedInAs }: { code: string; signedInAs?: str
   };
 
   const kick = async (member: RoomMemberView) => {
+    const socket = gameSocket().timeout(8000);
+    const { memberId } = member;
+    const reply = (await (member.kind === 'bot'
+      ? socket.emitWithAck('room:removeBot', { memberId })
+      : socket.emitWithAck('room:kick', { memberId }))) as Ack<null>;
+    setStatus(reply.ok ? `${member.name} was removed from the room.` : reply.error.message);
+  };
+
+  const hostAction = async (event: 'room:start' | 'room:cancelStart') => {
     const reply = (await gameSocket()
       .timeout(8000)
-      .emitWithAck('room:kick', { memberId: member.memberId })) as Ack<null>;
-    setStatus(reply.ok ? `${member.name} was removed from the room.` : reply.error.message);
+      .emitWithAck(event, {})
+      .catch(() => null)) as Ack<null> | null;
+    if (!reply?.ok) setStatus(reply?.error.message ?? 'Couldn’t reach the game server.');
   };
 
   const leave = async () => {
@@ -281,6 +320,25 @@ export function RoomLobby({ code, signedInAs }: { code: string; signedInAs?: str
 
   const host = [...room.seats, ...room.spectators].find((m) => m?.isHost);
   const youAreHost = host?.memberId === you.memberId;
+
+  // The market is open: the table takes the whole window (docs/WEB_APP_PLAN.md W8). It lives on
+  // <body>, outside the page's entrance animation, so `position: fixed` means the window.
+  if (room.status === 'playing' || room.status === 'finished') {
+    return createPortal(
+      <div className="gt-screen">
+        <LiveTable
+          code={room.code}
+          room={room}
+          you={you}
+          store={store}
+          offline={offline}
+          rejoined={rejoined}
+          chat={chat}
+        />
+      </div>,
+      document.body,
+    );
+  }
   const seated = room.seats.filter(Boolean).length;
   const kickFor = (member: RoomMemberView) =>
     youAreHost && member.memberId !== you.memberId ? () => void kick(member) : undefined;
@@ -466,16 +524,7 @@ export function RoomLobby({ code, signedInAs }: { code: string; signedInAs?: str
               <h2 id="settings-heading" className="lt-section-title">
                 Table settings
               </h2>
-              <dl className="lt-facts">
-                <dt>Seats</dt>
-                <dd>{room.settings.maxSeats}</dd>
-                <dt>Who can join</dt>
-                <dd>
-                  {room.settings.visibility === 'private' ? 'Anyone with the code' : 'Anyone'}
-                </dd>
-                <dt>Players</dt>
-                <dd>{room.settings.accountsOnly ? 'Logged-in only' : 'Guests welcome'}</dd>
-              </dl>
+              <TableSettings room={room} isHost={youAreHost} onStatus={setStatus} />
             </section>
 
             <RoomChat messages={chat} you={you.memberId} />
@@ -484,11 +533,10 @@ export function RoomLobby({ code, signedInAs }: { code: string; signedInAs?: str
 
         <div className="lt-bar">
           <p>{deck}</p>
-          {youAreHost ? (
+          {youAreHost && room.status === 'lobby' ? (
             <button
               type="button"
-              aria-disabled="true"
-              title="Games start once the game engine is ready"
+              onClick={() => void hostAction('room:start')}
               className="lt-btn lt-btn-primary"
             >
               Open the Market
@@ -499,6 +547,17 @@ export function RoomLobby({ code, signedInAs }: { code: string; signedInAs?: str
           {status}
         </p>
       </div>
+
+      {room.status === 'countdown' && room.startsAt !== null
+        ? createPortal(
+            <Countdown
+              startsAt={room.startsAt}
+              serverNow={() => store.getState().serverNow()}
+              onCancel={youAreHost ? () => void hostAction('room:cancelStart') : undefined}
+            />,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

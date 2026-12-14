@@ -29,6 +29,8 @@ export type SeatControl = 'human' | 'bot' | 'afk';
 /** `game:state`: your own view of the game (spectators get the view with every hand hidden). */
 export interface GameStateMessage {
   view: PlayerView;
+  /** When the market opened (server clock, epoch ms), for the table clock; null if unknown. */
+  startedAt: number | null;
   /** Null when nobody is waited on (Game Over). */
   timer: GameTimerView | null;
   /** By player id, for the table's AFK badges. */

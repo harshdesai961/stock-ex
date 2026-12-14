@@ -48,6 +48,8 @@ export interface Seat {
 export interface GameSnapshot {
   /** Random id, for logs and (M4) the database. */
   gameId: string;
+  /** When the market opened (epoch ms), for the table clock. Missing on older snapshots. */
+  startedAt?: number;
   state: GameState;
   /** Accepted moves in order, so `replay` can rebuild or check the game. */
   log: LogEntry[];

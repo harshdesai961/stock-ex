@@ -55,6 +55,7 @@ export {
   roomRematchSchema,
   REMATCH_MODES,
   roomSettingsSchema,
+  type RematchMode,
   roomUpdateSettingsSchema,
   type BotLevel,
   type RoomJoined,

@@ -18,6 +18,7 @@ export function stateFor(snapshot: GameSnapshot, viewer: string | null): GameSta
   const { timer } = snapshot;
   return {
     view: projectForPlayer(snapshot.state, viewer),
+    startedAt: snapshot.startedAt ?? null,
     timer: timer && {
       kind: timer.kind,
       playerIds: timer.playerIds,

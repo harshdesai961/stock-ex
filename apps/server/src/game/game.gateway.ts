@@ -336,6 +336,7 @@ export class GameGateway implements OnApplicationBootstrap, BeforeApplicationShu
         const snapshot: GameSnapshot | null = created?.ok
           ? {
               gameId: randomUUID(),
+              startedAt: Date.now(),
               state: created.state,
               log: [],
               recent: [],

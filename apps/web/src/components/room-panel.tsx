@@ -24,8 +24,6 @@ const NAMES = [
   'SmartLot',
   'MarketMia',
 ];
-const QUICK_PLAY_SOON =
-  'Quick play opens with public rooms and bots. For now, create a private game and share the code.';
 
 /** `signedInAs`: the account name, when logged in; guests pick a nickname instead. */
 export function RoomPanel({ signedInAs }: { signedInAs?: string | undefined }) {
@@ -84,9 +82,10 @@ export function RoomPanel({ signedInAs }: { signedInAs?: string | undefined }) {
     return true;
   };
 
+  // Play opens the mode select; public quick-join comes after M3 (docs/WEB_APP_PLAN.md W4).
   const quickPlay = (event: SyntheticEvent) => {
     event.preventDefault();
-    if (nameReady()) setMessage(QUICK_PLAY_SOON);
+    if (nameReady()) router.push('/play');
   };
 
   const createRoom = async () => {

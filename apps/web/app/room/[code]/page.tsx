@@ -6,6 +6,7 @@ import { SiteFooter, SiteHeader } from '@/components/site-chrome';
 import { lobbyFontVariables } from '@/lib/lobby-fonts';
 import { signedInName } from '@/lib/session';
 import '@/styles/lobby.css';
+import '@/styles/table.css';
 
 // /room/<CODE>: where "Create private game", "Join by code" and invite links all land.
 

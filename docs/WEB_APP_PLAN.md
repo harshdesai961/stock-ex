@@ -1,7 +1,7 @@
 # Milestone 3 plan: a playable web app and staging
 
-**Status: proposed 2026-12-14.** Decisions W1 to W4 (section 3) were confirmed by the developers
-on 2026-12-14; W5 to W10 are proposals to confirm in review. Everything else follows
+**Status: approved 2026-12-14.** Decisions W1 to W4 (section 3) were confirmed by the developers
+on 2026-12-14; W5 to W10 were accepted when this plan was approved (#53). Everything else follows
 `docs/PROJECT_SPEC.md` sections 2, 10, 11 and 15.
 
 **Done when** (spec section 16): the Playwright multiplayer test passes locally and both
@@ -47,12 +47,12 @@ developers finish a game against each other on staging.
 | W2 | **Staging addresses:** the providers' own domains (`*.vercel.app` and Railway's subdomain). A custom domain arrives with production at M7. The socket token travels in the handshake, not a cookie, so two domains work. | Confirmed 2026-12-14 |
 | W3 | **Bot games go straight to the table:** Start Game on the mode select creates a private room, seats the chosen number of bots at the chosen level and opens the market, with no stop in the lobby. | Confirmed 2026-12-14 |
 | W4 | **Casual public rooms come after M3:** quick-join Play and the All rooms list need a server-side room index; they follow with M5's polish. M3's Play button opens the mode select. | Confirmed 2026-12-14 |
-| W5 | **Live game state in a small Zustand store** (the spec's choice), one per table page, fed only by `game:state` and `game:events`. TanStack Query waits for M4's REST data. | Proposed |
-| W6 | **Bot games from the client:** Start Game sends `room:create` (private), `room:addBot` for each bot and `room:start`, through the existing events; no new server event. The 3-second countdown shows over the table. | Proposed |
-| W7 | **Server clock:** the table lines its countdown ring up with `presence:ping`'s `serverTime`, so a wrong computer clock can't shorten or stretch a turn on screen. | Proposed |
-| W8 | **One room page:** `/room/[code]` shows the lobby during `lobby` and `countdown`, and the table during `playing` and `finished`, switching on `room:state`. A refresh lands back on the right screen. | Proposed |
-| W9 | **A fast test clock for end-to-end tests:** a `GAME_CLOCK=fast` server setting (short turns, decisions, grace and bot delay) that the server refuses when `NODE_ENV=production`, so the Playwright test can finish a game in under a minute. | Proposed |
-| W10 | **Staging deploys from CI:** a GitHub Actions workflow on every merge to `main` runs the migrations (migration role), deploys the server to Railway and the web app to Vercel, then checks `/health`. Staging secrets live in a GitHub `staging` environment. | Proposed |
+| W5 | **Live game state in a small Zustand store** (the spec's choice), one per table page, fed only by `game:state` and `game:events`. TanStack Query waits for M4's REST data. | Accepted 2026-12-14 (#53) |
+| W6 | **Bot games from the client:** Start Game sends `room:create` (private), `room:addBot` for each bot and `room:start`, through the existing events; no new server event. The 3-second countdown shows over the table. | Accepted 2026-12-14 (#53) |
+| W7 | **Server clock:** the table lines its countdown ring up with `presence:ping`'s `serverTime`, so a wrong computer clock can't shorten or stretch a turn on screen. | Accepted 2026-12-14 (#53) |
+| W8 | **One room page:** `/room/[code]` shows the lobby during `lobby` and `countdown`, and the table during `playing` and `finished`, switching on `room:state`. A refresh lands back on the right screen. | Accepted 2026-12-14 (#53) |
+| W9 | **A fast test clock for end-to-end tests:** a `GAME_CLOCK=fast` server setting (short turns, decisions, grace and bot delay) that the server refuses when `NODE_ENV=production`, so the Playwright test can finish a game in under a minute. | Accepted 2026-12-14 (#53) |
+| W10 | **Staging deploys from CI:** a GitHub Actions workflow on every merge to `main` runs the migrations (migration role), deploys the server to Railway and the web app to Vercel, then checks `/health`. Staging secrets live in a GitHub `staging` environment. | Accepted 2026-12-14 (#53) |
 
 ## 4. Screens and flows
 
@@ -138,6 +138,11 @@ the docs, and nothing is deployed by hand:
 
 Each PR keeps `pnpm lint`, `pnpm typecheck`, `pnpm test` and the e2e smoke test green, and
 updates `docs/STATUS.md`.
+
+PRs 1 (#53) and 2 (#54) were reviewed on their own. At the developers' request, PRs 3 to 8 were
+then built together as one pull request. Two small server changes came with them:
+- `game:state` now carries the game's `startedAt`, so the table clock survives a refresh;
+- the `GAME_CLOCK` setting gives the fast test clock (W9).
 
 ## 8. Not in M3
 

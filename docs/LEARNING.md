@@ -147,3 +147,55 @@ On shutdown the server refuses new messages with `unavailable`, lets running job
 finish, then closes its sockets and Redis connections. Because every change is saved before
 anyone is told, another server can carry on from the snapshot.
 → `apps/server/src/realtime/in-flight.ts`, `redis-io.adapter.ts`
+
+
+## Milestone 3: the web app
+
+### The browser only displays and asks
+The table never works out a result. Buy and Sell are enabled from the server's legal actions for
+this turn, and the trade dialog offers at most the server's limit. Every number on screen comes
+from the last `game:state`. One pure function, `toTableView`, turns that message into what the
+table draws, so the components are the same ones the design preview uses.
+→ `apps/web/src/lib/game-mapper.ts`, `src/components/live-table.tsx`
+
+### One store per room page, cleared between games
+A small Zustand store keeps the newest `game:state` and writes each `game:events` batch to the
+Market Tape once.
+- It ignores a state older than the one it holds, but keeps one with the same version: taking
+  back control changes the seat without a new game version.
+- It lives as long as the room page and is cleared when the room goes back to the lobby or into
+  a rematch countdown, so two games never mix.
+- The server sends `room:state` before the new game's first `game:state`, so nothing is lost in
+  between.
+
+→ `apps/web/src/lib/game-store.ts`, `src/components/room-lobby.tsx`
+
+### A move is made once and sent until answered
+Each click becomes one move with a random `actionId`. If the connection drops before the reply,
+the same move, with the same id, goes again after the page rejoins the room. The server
+recognises the id and answers without applying it twice. Only one move is in flight at a time.
+→ `apps/web/src/lib/move-sender.ts`
+
+### Counting down on the server's clock
+Deadlines are server times. The page pings the server a few times, assumes each reply was made
+halfway through its round trip, and keeps the ping with the shortest trip. A computer whose
+clock is a minute off still shows the right seconds.
+→ `apps/web/src/lib/server-clock.ts`
+
+### Why the table lives on `<body>`
+The room page fades in with a CSS transform. Inside a transformed element, `position: fixed`
+is measured from that element instead of the window. The full-window table and the countdown
+are therefore drawn through a React portal on `<body>`.
+→ `apps/web/src/components/room-lobby.tsx` (`createPortal`)
+
+### A fast clock for tests, refused in production
+`GAME_CLOCK=fast` turns turns into seconds, so Playwright can play a whole game in two browsers
+in about a minute. The server refuses to start with it when `NODE_ENV=production`.
+→ `apps/server/src/game/timing.ts`, `apps/web/e2e/multiplayer.spec.ts`
+
+### Staging gets only what CI passed
+The deploy workflow starts when CI finishes, not when code is pushed. It runs only for a green
+run on a push to `main` in this repository, so a pull request never sees the staging secrets.
+It migrates first, then deploys the server, then the web app, then checks both health
+endpoints.
+→ `.github/workflows/deploy-staging.yml`, `docs/DEPLOYMENT.md`

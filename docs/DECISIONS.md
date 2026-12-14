@@ -129,6 +129,7 @@ Chosen for later milestones (installed when first used): socket.io 4.8.4, @socke
 | Anton, Source Serif 4, IBM Plex Mono via `next/font` (M2 lobby themes) | SIL OFL 1.1 | Fonts of the tabloid theme chosen in the lobby asset rounds. Loaded only on room pages. |
 | lucide-react 1.65.0 (added for the landing and login screens) | ISC | Consistent, accessible SVG icons in place of emoji. Tree-shaken per icon, renders plain inline SVG (no inline styles, so the strict CSP is unaffected), actively maintained and widely used |
 | zustand 5.1.0 (M3 live game state, `apps/web`) | MIT | The spec's choice for live game state (docs/WEB_APP_PLAN.md W5). No dependencies (its React peer is optional), about 100 million downloads a week, maintained by pmndrs. Its vanilla store holds one table's latest `game:state` and the market tape, testable without React; components read it with `useStore`. |
+| vercel 69.1.0, @railway/cli 5.81.1 (M3 staging deploys; CI only, not project dependencies) | Apache-2.0 / ISC | The providers' official CLIs, run with `npx` at fixed versions in `deploy-staging.yml` (ADR-0013). About 6 million and 480 thousand downloads a week; both published within the last week, so pick a newer pin only after it has been out a few days. Dependabot does not see `npx` pins: bump them by hand. |
 
 Not added on purpose: `dotenv` (Node's built-in loader), `supertest` (Node's built-in `fetch`), `eslint-plugin-react` (doesn't support ESLint 10 yet; `dangerouslySetInnerHTML` is banned with a core `no-restricted-syntax` rule instead).
 
@@ -145,3 +146,9 @@ Not added on purpose: `dotenv` (Node's built-in loader), `supertest` (Node's bui
 - **Why not in-process timers:** they die with the process and don't move between instances; the M2 PR 3 countdown was one, as a stopgap.
 - **Why not Redis keyspace notifications or a custom sorted-set scheduler:** BullMQ already gives delayed jobs, retries, one worker per job across instances, and graceful worker shutdown.
 
+## ADR-0013: Staging on Vercel and Railway, deployed from CI (2026-12-14)
+
+- **Context:** M3 ends with both developers playing on staging (spec 11, 16). The spec fixes Vercel for the web app and leaves the game server's host open (Railway, Render or Fly.io).
+- **Decision:** the game server, Postgres and Redis run on Railway in Singapore (docs/WEB_APP_PLAN.md W1), on the providers' own domains until M7 (W2). `.github/workflows/deploy-staging.yml` deploys after CI passes on `main` (W10). Steps are in `docs/DEPLOYMENT.md`.
+- **Why Railway:** one project holds the server, Postgres and a plain Redis whose eviction policy we can set to `noeviction` for BullMQ; WebSockets work without extra setup; it bills by usage. Fly.io's usual Redis (Upstash) needs care with BullMQ's polling; Render's free web services sleep, which drops sockets.
+- **Why deploy from CI, not from the providers' Git integrations:** staging then gets only commits CI passed, migrations run before the new code, and both parts deploy in a fixed order with a health check at the end.
