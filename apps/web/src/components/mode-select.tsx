@@ -84,7 +84,7 @@ export function ModeSelect({ signedInAs }: { signedInAs?: string | undefined }) 
   return (
     <div className="panel mx-auto max-w-xl p-6">
       <h1 className="text-3xl font-bold">Choose a game</h1>
-      <div className="mt-4 flex gap-2" role="group" aria-label="Game mode">
+      <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Game mode">
         {TABS.map((tab) => (
           <button
             key={tab.id}
@@ -130,7 +130,7 @@ export function ModeSelect({ signedInAs }: { signedInAs?: string | undefined }) 
             {LEVELS.map((option) => (
               <label
                 key={option.id}
-                className={`cursor-pointer rounded-lg border px-3 py-2 text-center ${level === option.id ? 'border-accent-400 bg-ink-800' : 'border-ink-700'}`}
+                className={`min-w-0 cursor-pointer rounded-lg border px-2 py-2 text-center sm:px-3 ${level === option.id ? 'border-accent-400 bg-ink-800' : 'border-ink-700'}`}
               >
                 <input
                   type="radio"
