@@ -50,13 +50,17 @@ milestone updates this file in the same PR:
    - the providers' own domains until M7;
    - bot games go straight to the table from the mode select;
    - casual public rooms come after M3.
-9. **Next, M3 PR 2:** game state on the client (store and `PlayerView → TableView` mapper).
+9. **Review M3 PR 2, #54:** game state on the client: the Zustand table store, the `PlayerView → TableView`
+   mapper, the Market Tape lines and the server clock offset. Branched from #53, so it goes
+   after it.
+10. **Next, M3 PR 3:** the table on real games (`/room/[code]` switches between lobby and table).
 
 ## Open pull requests and branches
 
 | What | Where | State |
 |---|---|---|
 | #53 M3 plan | `docs/web-app-plan` | In review |
+| #54 M3 PR 2: game state on the client | `feat/web-game-state` (from `docs/web-app-plan`) | In review |
 
 ---
 
@@ -168,7 +172,8 @@ a `TableView` contract that will map from the engine's `PlayerView`.
 | Mode select screen | ⏳ | `/play`: Bots tab (level, player count, Start Game straight to the table, W3) | n/a | n/a |
 | Room lobby screen | ✅ | Create, join by code, invite links, chat, themes | `apps/web/app/room/[code]/`, `src/components/room-lobby.tsx`, `lobby/` | #20, #31 |
 | Game table screen | 🟡 | Full layout on sample data; preview at `/dev/table` | `src/components/table/`, `src/lib/table-view.ts`, `table-sample.ts` | #31 |
-| Wire the table to real games | ⏳ | Map `PlayerView` → `TableView`; send intents over the socket | `src/lib/game-socket.ts` (client exists) | n/a |
+| Game state on the client | ✅ | Zustand store per table (W5) keeps the newest `game:state` and writes `game:events` to the Market Tape once; `toTableView` maps the server's view, timer and seat control; turn ring on the server clock from `presence:ping` (W7) | `apps/web/src/lib/game-store.ts`, `game-mapper.ts`, `game-tape.ts`, `server-clock.ts` | #54 |
+| Wire the table to real games | ⏳ | `/room/[code]` shows the lobby or the table (W8); moves with resend-safe action ids; reconnects | `src/lib/game-socket.ts` (client exists) | n/a |
 | Guest play vs bots end to end | ⏳ | M2's games and bots are ready; needs the mode select and the wired table | n/a | n/a |
 | Playwright multiplayer test | ⏳ | A smoke test with axe exists | `apps/web/e2e/smoke.spec.ts` | n/a |
 | Staging deployment from `main` | ⏳ | Web on Vercel; server, Postgres and Redis on Railway (W1, W2); deploy workflow on merge to `main` (W10) | `docs/DEPLOYMENT.md` | n/a |
@@ -289,3 +294,4 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 | 2026-12-12 | #46 merged. Presence: grace period, AFK seats, leaving mid-game, idle streak, take back control; disconnects and kicks off `fetchSockets()` | #47 |
 | 2026-12-13 | #47 merged. Game over, rematch, graceful shutdown, guarded room and chat handlers, two-instance concurrency tests; M2 done | #52 |
 | 2026-12-14 | #52 merged: M2 done. M3 plan added (W1 to W10) | #53 |
+| 2026-12-14 | Game state on the client: table store, `PlayerView → TableView` mapper, Market Tape, server clock; Zustand added | #54 |
