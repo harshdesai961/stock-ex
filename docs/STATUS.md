@@ -3,7 +3,7 @@
 The shared picture of where stock-ex stands: every milestone from `docs/PROJECT_SPEC.md` §16, what
 is built, how, with what, and where to find it.
 
-**Last updated:** 2026-12-12, M2 PR 4 (game moves).
+**Last updated:** 2026-12-14, M4 plan.
 
 **Keeping it current (both developers):** every pull request that finishes or starts a piece of a
 milestone updates this file in the same PR:
@@ -22,8 +22,8 @@ milestone updates this file in the same PR:
 | M0 Secure scaffold | ✅ Done | All items except the branch ruleset (owner action) | initial commit, #13 |
 | M1 Engine, bots, simulator | ✅ Done | Engine, projection, replay, bots and simulator merged; done-when met | #33–#37, #39, #40 |
 | M2 Game server | ✅ Done | Rooms, chat, game start, moves, timers, bots, presence, game over and rematch; done-when met (integration, leak, authorization and concurrency tests) | #15, #17, #19, #23, #42–#47, #52 |
-| M3 Playable web app + staging | 🟡 Partly done | Landing, lobby and table screens built on sample data; not wired to real games | #5, #20, #31 |
-| M4 Accounts, privacy, persistence | 🟡 First slice | Sign-in, Google, 18+, Turnstile, email verification; no history, export or delete yet | #10, #12 |
+| M3 Playable web app + staging | 🟡 Nearly done | Mode select, lobby, live table, dialogs, game over and the Playwright tests merged; staging needs its one-time account setup and a game between the developers | #5, #20, #31, #53–#55 |
+| M4 Accounts, privacy, persistence | 🟡 First slice | Sign-in, Google, 18+, Turnstile, email verification; plan for history, replays, stats, leaderboards, export, delete and legal pages in review | #10, #12 |
 | M5 Polish | ⏳ Head start | Theme, lobby themes, sounds and How to Play exist from earlier PRs | #5, #10, #31 |
 | M6 AI | ⏳ Planned | Spec written (LangGraph bot, commentator, RAG rules assistant, coach, evals); engine hooks ready | #38 |
 | M7 Ship | ⏳ Not started | n/a | n/a |
@@ -52,7 +52,7 @@ milestone updates this file in the same PR:
    - casual public rooms come after M3.
 9. **M3 PR 2 merged, #54:** game state on the client: the Zustand table store, the
    `PlayerView → TableView` mapper, the Market Tape lines and the server clock offset.
-10. **Review M3 PRs 3 to 8, in one PR, #55:**
+10. **M3 PRs 3 to 8 merged, in one PR, #55:**
     - the table on real games, with resend-safe moves;
     - the trade, windfall and decision dialogs, the AFK banner and game over with rematch;
     - lobby host controls and the countdown;
@@ -61,12 +61,21 @@ milestone updates this file in the same PR:
     - the staging deploy workflow and `docs/DEPLOYMENT.md`.
 11. **Next: set up staging** (`docs/DEPLOYMENT.md`, one-time setup, needs Railway and Vercel
     accounts), then both developers finish a game there. That is the last M3 done-when item.
+12. **Review the M4 plan** (`docs/PERSISTENCE_PLAN.md`). Decisions P1 to P4 were confirmed on
+    2026-12-14:
+    - a game is saved only if an account holder played; guests are stored as "Guest 3", never
+      by nickname;
+    - a game is kept while at least one seat links to an account, then deleted;
+    - leaderboards by wins, all-time and weekly (Monday IST), counting only games with two or
+      more people;
+    - legal pages drafted in a PR and reviewed by both developers; the grievance contact comes
+      from `GRIEVANCE_EMAIL`.
 
 ## Open pull requests and branches
 
 | What | Where | State |
 |---|---|---|
-| #55 M3 PRs 3 to 8: the playable web app and staging | `feat/web-m3` | In review |
+| M4 plan: history, replays, stats, leaderboards, privacy rights, legal pages | `docs/m4-plan` | In review |
 
 ---
 
@@ -191,6 +200,8 @@ table draws a `TableView` that `toTableView` maps from the server's `game:state`
 **Done when** (spec): a finished game appears in history and replays correctly; export and delete
 work end to end.
 
+**Plan:** `docs/PERSISTENCE_PLAN.md`: nine PRs, decisions P1 to P14.
+
 **How it's built:** Better Auth in Next.js with the Drizzle adapter; sessions in Postgres;
 nodemailer over SMTP (`docs/EMAIL.md`).
 
@@ -202,6 +213,7 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 | Turnstile | ✅ | On sign-up and reset requests, verified server-side | `src/components/auth-card.tsx`, `src/lib/auth.ts` | #10 |
 | Email verification and password reset | ✅ | No session before verification; sessions revoked on reset | `src/lib/email/`, `app/reset-password/` | #10 |
 | Profiles and account page | ✅ | Display name, avatar, sign out everywhere | `packages/db/src/profiles.ts`, `app/account/` | #10 |
+| M4 plan (the rest of M4) | 🟡 | Saving finished games, history, replay viewer, stats, leaderboards, export, delete, inactive accounts, legal pages; nine PRs, decisions P1 to P14 (P1 to P4 confirmed) | `docs/PERSISTENCE_PLAN.md` | this PR |
 | Data export and account deletion | ⏳ | n/a | n/a | n/a |
 | Inactive-account job (3 years) | ⏳ | n/a | n/a | n/a |
 | Games and events tables | ⏳ | `games`, `game_players`, `game_events` (append-only), `user_stats` | `packages/db/src/schema/` | n/a |
@@ -271,6 +283,8 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 | Personal data we hold | `docs/DATA_INVENTORY.md` |
 | Engine design | `docs/ENGINE_PLAN.md` |
 | Game server design (M2) | `docs/GAME_SERVER_PLAN.md` |
+| Web app design (M3) | `docs/WEB_APP_PLAN.md` |
+| Game history, privacy rights and legal pages design (M4) | `docs/PERSISTENCE_PLAN.md` |
 | Email setup | `docs/EMAIL.md` |
 | Deployments | `docs/DEPLOYMENT.md` |
 | Incidents and breach steps | `docs/INCIDENT_RUNBOOK.md` |
@@ -302,3 +316,4 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 | 2026-12-14 | #52 merged: M2 done. M3 plan added (W1 to W10) | #53 |
 | 2026-12-14 | Game state on the client: table store, `PlayerView → TableView` mapper, Market Tape, server clock; Zustand added | #54 |
 | 2026-12-14 | #53 and #54 merged. M3 PRs 3 to 8 together: live table, dialogs, lobby controls, mode select, fast test clock, multiplayer and bot e2e tests, staging workflow | #55 |
+| 2026-12-14 | #55 merged. M4 plan added: saving games, history, replays, stats, leaderboards, export, delete, inactive accounts, legal pages (P1 to P14) | this PR |
