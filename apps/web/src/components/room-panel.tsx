@@ -49,16 +49,15 @@ export function RoomPanel({ signedInAs }: { signedInAs?: string | undefined }) {
     'BullRun';
 
   // The dice tumbles while names flick past like a slot machine, then it settles on one.
+  // The first name is set at once, so Play works even mid-roll; the ticks are only for show.
   const rollName = () => {
     if (rolling) return;
     setRolls((count) => count + 1);
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setNickname(randomName(nickname));
-      return;
-    }
+    let current = randomName(nickname);
+    setNickname(current);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     setRolling(true);
     let ticks = 0;
-    let current = nickname;
     timer.current = setInterval(() => {
       current = randomName(current);
       setNickname(current);
