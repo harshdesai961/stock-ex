@@ -61,8 +61,8 @@ milestone updates this file in the same PR:
     - the staging deploy workflow and `docs/DEPLOYMENT.md`.
 11. **Next: set up staging** (`docs/DEPLOYMENT.md`, one-time setup, needs Railway and Vercel
     accounts), then both developers finish a game there. That is the last M3 done-when item.
-12. **Review the M4 plan** (`docs/PERSISTENCE_PLAN.md`). Decisions P1 to P4 were confirmed on
-    2026-12-14:
+12. **Review the M4 plan, #58** (`docs/PERSISTENCE_PLAN.md`). Decisions P1 to P4 were
+    confirmed on 2026-12-14:
     - a game is saved only if an account holder played; guests are stored as "Guest 3", never
       by nickname;
     - a game is kept while at least one seat links to an account, then deleted;
@@ -75,7 +75,7 @@ milestone updates this file in the same PR:
 
 | What | Where | State |
 |---|---|---|
-| M4 plan: history, replays, stats, leaderboards, privacy rights, legal pages | `docs/m4-plan` | In review |
+| #58 M4 plan: history, replays, stats, leaderboards, privacy rights, legal pages | `docs/m4-plan` | In review |
 
 ---
 
@@ -213,7 +213,7 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 | Turnstile | ✅ | On sign-up and reset requests, verified server-side | `src/components/auth-card.tsx`, `src/lib/auth.ts` | #10 |
 | Email verification and password reset | ✅ | No session before verification; sessions revoked on reset | `src/lib/email/`, `app/reset-password/` | #10 |
 | Profiles and account page | ✅ | Display name, avatar, sign out everywhere | `packages/db/src/profiles.ts`, `app/account/` | #10 |
-| M4 plan (the rest of M4) | 🟡 | Saving finished games, history, replay viewer, stats, leaderboards, export, delete, inactive accounts, legal pages; nine PRs, decisions P1 to P14 (P1 to P4 confirmed) | `docs/PERSISTENCE_PLAN.md` | this PR |
+| M4 plan (the rest of M4) | 🟡 | Saving finished games, history, replay viewer, stats, leaderboards, export, delete, inactive accounts, legal pages; nine PRs, decisions P1 to P14 (P1 to P4 confirmed) | `docs/PERSISTENCE_PLAN.md` | #58 |
 | Data export and account deletion | ⏳ | n/a | n/a | n/a |
 | Inactive-account job (3 years) | ⏳ | n/a | n/a | n/a |
 | Games and events tables | ⏳ | `games`, `game_players`, `game_events` (append-only), `user_stats` | `packages/db/src/schema/` | n/a |
@@ -316,4 +316,4 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 | 2026-12-14 | #52 merged: M2 done. M3 plan added (W1 to W10) | #53 |
 | 2026-12-14 | Game state on the client: table store, `PlayerView → TableView` mapper, Market Tape, server clock; Zustand added | #54 |
 | 2026-12-14 | #53 and #54 merged. M3 PRs 3 to 8 together: live table, dialogs, lobby controls, mode select, fast test clock, multiplayer and bot e2e tests, staging workflow | #55 |
-| 2026-12-14 | #55 merged. M4 plan added: saving games, history, replays, stats, leaderboards, export, delete, inactive accounts, legal pages (P1 to P14) | this PR |
+| 2026-12-14 | #55 merged. M4 plan added: saving games, history, replays, stats, leaderboards, export, delete, inactive accounts, legal pages (P1 to P14) | #58 |
