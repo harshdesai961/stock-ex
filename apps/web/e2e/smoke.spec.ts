@@ -110,6 +110,9 @@ test('the room panel checks the nickname and code, then opens the room page', as
 test('Play opens the mode select with Bots ready and the rest coming soon', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Pick a random nickname' }).click();
+  // Read once, without retrying: the dice must give a name at once, not when its roll ends,
+  // or a quick Play finds the field empty.
+  expect(await page.getByLabel(/Your nickname/).inputValue()).not.toBe('');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page).toHaveURL(/\/play$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Choose a game');
