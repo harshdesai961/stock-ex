@@ -31,10 +31,13 @@ jobs:
   deploy:
     name: Migrate, deploy server and web, check health
     # Only a green CI run for a push to main in this repository; a pull request from a fork
-    # (even one from a branch named main) never reaches the staging secrets.
+    # (even one from a branch named main) never reaches the staging secrets. Automatic deploys
+    # also wait for the repository variable STAGING_ENABLED=true, set once staging exists
+    # (docs/DEPLOYMENT.md); a manual run is always allowed, for the first deploy.
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
+      (vars.STAGING_ENABLED == 'true' &&
+       github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest

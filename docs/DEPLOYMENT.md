@@ -15,10 +15,14 @@ Builds `docker/app.Dockerfile` for web, server and worker, and connects them to 
 
 | Environment | When | Deployed from | Notes |
 |---|---|---|---|
-| Staging | End of M3 | Every merge to `main`, after CI passes (`.github/workflows/deploy-staging.yml`) | Own secrets and database; test accounts only |
+| Staging | Parked until the game is more polished (decided 2026-12-17); at the latest before M4 accounts go live | Every merge to `main`, after CI passes, once `STAGING_ENABLED` is `true` (`.github/workflows/deploy-staging.yml`) | Own secrets and database; test accounts only |
 | Production | M7 | Release from `main` after staging is checked | Managed Postgres + Redis (`noeviction`) near India; Cloudflare DNS/TLS |
 
 ## Staging
+
+**Parked (2026-12-17).** Nothing is deployed yet. Until the repository variable
+`STAGING_ENABLED` is `true`, **Deploy staging** is skipped after every merge to `main` instead of
+failing on empty secrets. Turn it on in step 7 of the one-time setup.
 
 | Part | Where | Address |
 |---|---|---|
@@ -93,12 +97,17 @@ a chat, or a pull request.
      - `STAGING_SERVER_URL`, `STAGING_WEB_URL`: the two public addresses.
 6. **First deploy.** Run **Actions → Deploy staging → Run workflow**. It creates the app role,
    runs the migrations, deploys the server, then the web app, and checks `/health` on both.
-7. **Done-when check (M3).** Both developers open the staging address, create a private room,
+7. **Turn on automatic deploys.** Repository settings → Secrets and variables → Actions →
+   **Variables** → New repository variable: `STAGING_ENABLED` = `true`. It must be a repository
+   variable, not one in the `staging` environment: the workflow reads it before the job starts,
+   when environment variables aren't loaded yet. Set it back to `false` to pause staging.
+8. **Done-when check (M3).** Both developers open the staging address, create a private room,
    play a game to Game Over, and tick the item in `docs/STATUS.md`.
 
 ### Every merge to `main`
 
-CI runs. When it passes for a push to `main` in this repository, **Deploy staging** does the
+CI runs. When it passes for a push to `main` in this repository and `STAGING_ENABLED` is `true`,
+**Deploy staging** does the
 following, one run at a time:
 
 1. Checks out exactly the commit CI tested.
