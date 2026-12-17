@@ -91,7 +91,7 @@ milestone updates this file in the same PR:
 
 | What | Where | State |
 |---|---|---|
-| Staging deploy switch (`STAGING_ENABLED`) | `ci/staging-switch` | In review |
+| #63 Staging deploy switch (`STAGING_ENABLED`) | `ci/staging-switch` | In review |
 
 ---
 
@@ -338,4 +338,4 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 | 2026-12-14 | #53 and #54 merged. M3 PRs 3 to 8 together: live table, dialogs, lobby controls, mode select, fast test clock, multiplayer and bot e2e tests, staging workflow | #55 |
 | 2026-12-14 | #55 merged. M4 plan added: saving games, history, replays, stats, leaderboards, export, delete, inactive accounts, legal pages (P1 to P14) | #58 |
 | 2026-12-16 | #56 and #58 merged. M6: AI worker, AI bot, headlines, rules assistant, coach graph, evals; pgvector image | #59 |
-| 2026-12-17 | #59 merged (M6). CI back to green: vite override for a critical advisory (#61) and a race in the nickname dice (#62). Staging parked behind `STAGING_ENABLED` | this PR |
+| 2026-12-17 | #59 merged (M6). CI back to green: vite override for a critical advisory (#61) and a race in the nickname dice (#62). Staging parked behind `STAGING_ENABLED` | #63 |
