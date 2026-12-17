@@ -89,7 +89,12 @@ export const roomUpdateSettingsSchema = z
   .strict();
 export type RoomSettingsUpdate = z.infer<typeof roomUpdateSettingsSchema>;
 
-export const botLevelSchema = z.enum(BOT_LEVELS);
+/**
+ * Room bot levels: the engine's heuristic bots, plus `llm` ("AI"), the LangGraph bot that runs
+ * in the AI worker with Hard as its fallback (docs/AI_PLAN.md A9).
+ */
+export const ROOM_BOT_LEVELS = [...BOT_LEVELS, 'llm'] as const;
+export const botLevelSchema = z.enum(ROOM_BOT_LEVELS);
 export type BotLevel = z.infer<typeof botLevelSchema>;
 
 /** Human-like bot names (spec 9.1), always shown with the 🤖 badge. At most 10 characters. */

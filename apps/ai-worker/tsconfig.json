@@ -1,5 +1,5 @@
 {
   "extends": "@stock-ex/config/tsconfig/node.json",
   "compilerOptions": { "rootDir": ".", "noEmit": true },
-  "include": ["src"]
+  "include": ["src", "test", "vitest.config.ts"]
 }

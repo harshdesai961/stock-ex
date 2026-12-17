@@ -13,6 +13,7 @@ import {
 } from '@stock-ex/shared';
 import { Bot } from 'lucide-react';
 import { useId, useState } from 'react';
+import { useAiEnabled } from '@/lib/ai-api';
 import { gameSocket } from '@/lib/game-socket';
 
 // Table settings in the lobby (spec 10.4): the host edits them, everyone else reads them. Each
@@ -24,6 +25,8 @@ const LEVELS: readonly { id: BotLevel; label: string }[] = [
   { id: 'medium', label: 'Medium' },
   { id: 'hard', label: 'Hard' },
 ];
+/** Offered only when the server has AI on (docs/AI_PLAN.md A9). */
+const AI_LEVEL = { id: 'llm', label: 'AI' } as const;
 
 const range = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => from + i);
@@ -89,6 +92,7 @@ export function TableSettings({
 }) {
   const [level, setLevel] = useState<BotLevel>('medium');
   const levelId = useId();
+  const levels = useAiEnabled() ? [...LEVELS, AI_LEVEL] : LEVELS;
   const { settings } = room;
   const editable = isHost && room.status === 'lobby';
   const seated = room.seats.filter(Boolean).length;
@@ -227,10 +231,10 @@ export function TableSettings({
             className="lt-select"
             value={level}
             onChange={(event) => {
-              setLevel(LEVELS.find((l) => l.id === event.target.value)?.id ?? 'medium');
+              setLevel(levels.find((l) => l.id === event.target.value)?.id ?? 'medium');
             }}
           >
-            {LEVELS.map((l) => (
+            {levels.map((l) => (
               <option key={l.id} value={l.id}>
                 {l.label} bot
               </option>

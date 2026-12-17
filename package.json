@@ -28,7 +28,10 @@
     "db:studio": "pnpm --filter @stock-ex/db db:studio",
     "db:reset": "node scripts/db-reset.mjs",
     "sim": "pnpm --filter @stock-ex/engine sim",
-    "prepare": "husky"
+    "prepare": "husky",
+    "ai:ingest": "pnpm --filter @stock-ex/ai-worker ai:ingest",
+    "ai:eval": "pnpm --filter @stock-ex/ai-worker ai:eval",
+    "ai:sim": "pnpm --filter @stock-ex/ai-worker ai:sim"
   },
   "devDependencies": {
     "@stock-ex/config": "workspace:*",

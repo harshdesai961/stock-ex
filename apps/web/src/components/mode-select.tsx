@@ -11,6 +11,7 @@ import {
 } from '@stock-ex/shared';
 import { useRouter } from 'next/navigation';
 import { useId, useState, useSyncExternalStore, type SyntheticEvent } from 'react';
+import { useAiEnabled } from '@/lib/ai-api';
 import { connectGameSocket, rememberNickname, savedNickname } from '@/lib/game-socket';
 
 // Mode select (spec 10, screen 3): Bots now; Casual and Ranked later (W4). Start Game makes a
@@ -27,6 +28,8 @@ const LEVELS: readonly { id: BotLevel; label: string; hint: string }[] = [
   { id: 'medium', label: 'Medium', hint: 'Follows its cards.' },
   { id: 'hard', label: 'Hard', hint: 'Watches the whole table.' },
 ];
+/** Offered only when the server has AI on (docs/AI_PLAN.md A9). */
+const AI_LEVEL = { id: 'llm', label: 'AI', hint: 'Explains its moves.' } as const;
 const REPLY_MS = 8000;
 const noSubscription = () => () => undefined;
 
@@ -41,6 +44,8 @@ export function ModeSelect({ signedInAs }: { signedInAs?: string | undefined }) 
   const nameId = useId();
   const playersId = useId();
   const nickname = typedName ?? storedName;
+  const aiEnabled = useAiEnabled();
+  const levels = aiEnabled ? [...LEVELS, AI_LEVEL] : LEVELS;
 
   const start = async (event: SyntheticEvent) => {
     event.preventDefault();
@@ -126,8 +131,10 @@ export function ModeSelect({ signedInAs }: { signedInAs?: string | undefined }) 
 
         <fieldset>
           <legend className="text-sm font-medium">Bot level</legend>
-          <div className="mt-1 grid grid-cols-3 gap-2">
-            {LEVELS.map((option) => (
+          <div
+            className={`mt-1 grid gap-2 ${aiEnabled ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'}`}
+          >
+            {levels.map((option) => (
               <label
                 key={option.id}
                 className={`min-w-0 cursor-pointer rounded-lg border px-2 py-2 text-center sm:px-3 ${level === option.id ? 'border-accent-400 bg-ink-800' : 'border-ink-700'}`}

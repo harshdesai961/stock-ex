@@ -3,3 +3,4 @@
 // game_events) follow the persistence proposal in docs/DECISIONS.md.
 export { accounts, rateLimits, sessions, users, verifications } from './auth.js';
 export { profiles } from './profiles.js';
+export { EMBEDDING_DIMENSIONS, ruleChunks } from './rules.js';

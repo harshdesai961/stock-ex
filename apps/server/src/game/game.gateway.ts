@@ -6,25 +6,39 @@ import {
   type OnApplicationBootstrap,
 } from '@nestjs/common';
 import { SubscribeMessage, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
-import { createGame, PLAYERS_MIN, Rng, type EngineEvent } from '@stock-ex/engine';
+import { createGame, PLAYERS_MIN, projectForPlayer, Rng, type EngineEvent } from '@stock-ex/engine';
 import {
+  AI_DEADLINES_MS,
+  aiBotResultSchema,
+  aiHeadlinesResultSchema,
+  bigMovers,
+  botViewSchema,
   gameActionSchema,
   gameDecisionSchema,
+  PERSONAS,
+  redactView,
   roomEmptySchema,
   roomRematchSchema,
+  templateHeadlines,
   type Ack,
+  type AiBotResult,
   type GameJob,
   type GameMoveResult,
+  type Headline,
+  type Mover,
 } from '@stock-ex/shared';
+import { AiClient } from '../ai/ai-client.js';
 import { InFlight } from '../realtime/in-flight.js';
 import { badRequest, type GameServer, type GameSocket } from '../realtime/socket.gateway.js';
 import { BAD_PAYLOAD, failure, NOT_IN_ROOM, parse, roomChannel } from '../rooms/room.gateway.js';
+import { censorChat } from '../rooms/chat-filter.js';
 import * as rules from '../rooms/room-rules.js';
 import { RoomStore } from '../rooms/room-store.js';
 import { KeyedQueue } from '../store/keyed-queue.js';
 import { GameQueue } from './game-queue.js';
 import {
   AFK_LEVEL,
+  aiBotMove,
   applyMove,
   applyTimer,
   botMove,
@@ -61,6 +75,7 @@ export class GameGateway implements OnApplicationBootstrap, BeforeApplicationShu
     @Inject(GameQueue) private readonly jobs: GameQueue,
     @Inject(GAME_TIMING) private readonly timing: GameTiming,
     @Inject(InFlight) private readonly inFlight: InFlight,
+    @Inject(AiClient) private readonly ai: AiClient,
   ) {}
 
   /** Starts this server's worker, then puts back any job a crash may have lost. */
@@ -258,36 +273,99 @@ export class GameGateway implements OnApplicationBootstrap, BeforeApplicationShu
       case 'timeout':
         return this.serverMove(job.code, job.version, 'timer', (snapshot, _room, now) =>
           applyTimer(snapshot, job.version, now),
-        );
+        ).then(() => undefined);
       case 'bot':
-        return this.serverMove(job.code, job.version, 'bot', (snapshot, room, now) => {
-          const seat = snapshot.seats.find((s) => s.memberId === job.playerId);
-          // The owner took the seat back after this job was set: nothing to do.
-          if (seat?.control === 'human') return null;
-          const level = seat?.control === 'afk' ? AFK_LEVEL : rules.botLevelOf(room, job.playerId);
-          return level
-            ? botMove(snapshot, job.playerId, level, now)
-            : { ok: false, error: { code: 'not_found', message: 'That seat has no bot.' } };
-        });
+        return this.botTurn(job);
       case 'afk':
         return this.afk(job);
     }
   }
 
   /**
+   * A bot's move. An AI bot (level `llm`) first asks the worker, outside the room's queue so a
+   * slow model never holds up the table; the answer is then applied in the queue at the same
+   * version, like any move. With AI off, or no usable answer in time, it plays as Hard (A9).
+   */
+  private async botTurn(job: GameJob & { kind: 'bot' }): Promise<void> {
+    const proposal = await this.aiProposal(job);
+    const played = { thought: null as string | null };
+    const saved = await this.serverMove(job.code, job.version, 'bot', (snapshot, room, now) => {
+      const seat = snapshot.seats.find((s) => s.memberId === job.playerId);
+      // The owner took the seat back after this job was set: nothing to do.
+      if (seat?.control === 'human') return null;
+      const level = seat?.control === 'afk' ? AFK_LEVEL : rules.botLevelOf(room, job.playerId);
+      if (!level)
+        return { ok: false, error: { code: 'not_found', message: 'That seat has no bot.' } };
+      if (level !== 'llm') return botMove(snapshot, job.playerId, level, now);
+      const { outcome, proposed } = aiBotMove(
+        snapshot,
+        job.playerId,
+        proposal?.action ?? null,
+        now,
+      );
+      if (proposal?.source === 'model' && !proposed) {
+        this.logger.warn({ code: job.code, version: job.version }, 'engine refused an AI move');
+      }
+      played.thought = proposed ? (proposal?.thought ?? null) : null;
+      return outcome;
+    });
+    if (saved && played.thought) {
+      // Untrusted model text (OWASP LLM05): filtered like chat, rendered as plain text.
+      this.server.to(roomChannel(job.code)).emit('game:botThought', {
+        playerId: job.playerId,
+        version: saved.snapshot.state.version,
+        thought: censorChat(played.thought),
+      });
+    }
+  }
+
+  /** The worker's move for an AI bot's seat, from that seat's redacted view; null otherwise. */
+  private async aiProposal(job: GameJob & { kind: 'bot' }): Promise<AiBotResult | null> {
+    if (!this.ai.enabled) return null;
+    const [room, snapshot] = await Promise.all([
+      this.rooms.get(job.code),
+      this.games.get(job.code),
+    ]);
+    if (room?.status !== 'playing' || snapshot?.state.version !== job.version) return null;
+    const seat = snapshot.seats.find((s) => s.memberId === job.playerId);
+    if (seat?.control !== 'bot' || rules.botLevelOf(room, job.playerId) !== 'llm') return null;
+    // No names, member ids or chat reach the worker (spec 9.2); checked here before it leaves.
+    const view = botViewSchema.safeParse(
+      redactView(projectForPlayer(snapshot.state, job.playerId)),
+    );
+    if (!view.success) {
+      this.logger.error({ code: job.code }, 'a bot view failed redaction; playing as Hard');
+      return null;
+    }
+    const index = snapshot.state.players.findIndex((p) => p.id === job.playerId);
+    return this.ai.run(
+      {
+        kind: 'bot',
+        code: job.code,
+        version: job.version,
+        persona: PERSONAS[index % PERSONAS.length] ?? 'cautious',
+        view: view.data,
+      },
+      aiBotResultSchema,
+      AI_DEADLINES_MS.bot,
+    );
+  }
+
+  /**
    * A timer or bot move for the game at `version`, in the room's queue. A job for an older
    * version does nothing: the newer state has its own jobs, and so does a rule that returns
-   * null. A refused bot move is logged and the timer's default applies instead.
+   * null. A refused bot move is logged and the timer's default applies instead. Returns the
+   * saved change, if there was one.
    */
   private serverMove(
     code: string,
     version: number,
     what: 'timer' | 'bot',
     rule: (snapshot: GameSnapshot, room: rules.RoomState, now: number) => MoveOutcome | null,
-  ): Promise<void> {
+  ): Promise<Changed | null> {
     return this.queue.run(code, async () => {
       const room = await this.rooms.get(code);
-      if (room?.status !== 'playing') return;
+      if (room?.status !== 'playing') return null;
       const seen = { stale: false };
       const saved = await this.games.store.change<Changed>(code, (snapshot) => {
         if (snapshot.state.version !== version) {
@@ -301,9 +379,12 @@ export class GameGateway implements OnApplicationBootstrap, BeforeApplicationShu
         }
         return outcome.ok ? { ok: true, value: outcome.snapshot, result: outcome } : outcome;
       });
-      if (saved.ok) await this.afterChange(room, saved.result);
-      else if (!seen.stale)
-        this.logger.warn({ code, version, error: saved.error }, `${what} refused`);
+      if (saved.ok) {
+        await this.afterChange(room, saved.result);
+        return saved.result;
+      }
+      if (!seen.stale) this.logger.warn({ code, version, error: saved.error }, `${what} refused`);
+      return null;
     });
   }
 
@@ -380,6 +461,7 @@ export class GameGateway implements OnApplicationBootstrap, BeforeApplicationShu
 
   private async afterChange(room: rules.RoomState, changed: Changed) {
     this.publish(room, changed.snapshot, changed.events, changed.fromVersion);
+    this.headlines(room.code, changed);
     if (changed.snapshot.state.phase.kind === 'GAME_OVER') {
       // In the room's queue already. The snapshot (with the seed) stays until the room expires.
       const finished = await this.rooms.change(room.code, rules.finish);
@@ -431,6 +513,46 @@ export class GameGateway implements OnApplicationBootstrap, BeforeApplicationShu
         await this.jobs.add(this.countdownJob(code, room.startsAt), room.startsAt - Date.now());
       }
     }
+  }
+
+  /**
+   * After a reveal (FEATURE_AI): template headlines for the big movers at once, then the
+   * worker's, if they arrive in time (spec 9.2, A10). Never waits: the room's queue moves on.
+   */
+  private headlines(code: string, changed: Changed) {
+    if (!this.ai.enabled) return;
+    const settled = changed.events.find((e) => e.type === 'PRICES_SETTLED');
+    if (!settled) return;
+    const next = changed.events.find((e) => e.type === 'PERIOD_STARTED');
+    const period = next ? next.period - 1 : changed.snapshot.state.period;
+    const movers = bigMovers(settled.changes);
+    if (movers.length === 0) return;
+    const to = this.server.to(roomChannel(code));
+    to.emit('game:headlines', {
+      period,
+      items: templateHeadlines(movers, period),
+      source: 'template',
+    });
+    this.inFlight
+      .track(this.modelHeadlines(code, period, movers))
+      .then((items) => {
+        if (items) to.emit('game:headlines', { period, items, source: 'model' });
+      })
+      .catch(() => undefined);
+  }
+
+  private async modelHeadlines(
+    code: string,
+    period: number,
+    movers: Mover[],
+  ): Promise<Headline[] | null> {
+    const result = await this.ai.run(
+      { kind: 'headlines', code, period, movers },
+      aiHeadlinesResultSchema,
+      AI_DEADLINES_MS.headlines,
+    );
+    if (result?.source !== 'model') return null;
+    return result.items.map((h) => ({ companyId: h.companyId, text: censorChat(h.text) }));
   }
 
   private broadcastRoom(room: rules.RoomState) {

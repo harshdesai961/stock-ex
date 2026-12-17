@@ -211,6 +211,30 @@ export function botMove(
 }
 
 /**
+ * An AI bot's turn (docs/AI_PLAN.md A9). The worker's proposal goes through `applyMove`, so the
+ * engine checks it like any player's move; with no proposal, or one the engine refuses, the
+ * Hard bot moves instead. `proposed` says whether the AI's own move was played.
+ */
+export function aiBotMove(
+  snapshot: GameSnapshot,
+  memberId: string,
+  action: Action | null,
+  now: number,
+): { outcome: MoveOutcome; proposed: boolean } {
+  const seat = snapshot.seats.find((s) => s.memberId === memberId);
+  if (seat?.control !== 'bot') {
+    return { outcome: fail('conflict', 'A person is playing that seat.'), proposed: false };
+  }
+  if (action) {
+    const version = snapshot.state.version;
+    const move = { actionId: `bot-${version}`, version, action };
+    const outcome = applyMove(snapshot, memberId, move, now, 'bot');
+    if (outcome.ok) return { outcome, proposed: true };
+  }
+  return { outcome: botMove(snapshot, memberId, 'hard', now), proposed: false };
+}
+
+/**
  * Hands a seat between its owner and a stand-in bot: `afk` when they leave, stay away past the
  * grace period, or idle out; `human` when they take back control (idle streak reset). Returns
  * null when there's nothing to change (not that seat's state, or a bot member's seat).

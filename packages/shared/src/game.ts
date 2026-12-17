@@ -51,7 +51,7 @@ export interface GameEventsMessage {
 // two drift apart. The engine still checks every move: these only keep malformed input out.
 
 const COMPANY_IDS = ['C1', 'C2', 'C3', 'C4', 'C5', 'C6'] as const satisfies readonly CompanyId[];
-const companyIdSchema = z.enum(COMPANY_IDS);
+export const companyIdSchema = z.enum(COMPANY_IDS);
 /** Deck card ids look like `C1:+10:2`, `FX:-:0` or `WF:DEBENTURE:1`. */
 const cardIdSchema = z.string().regex(/^[A-Z0-9]{2}:[A-Z_+\-0-9]{1,24}:\d{1,2}$/);
 /** Lots of 1,000 are the engine's check; this only bounds the number. */

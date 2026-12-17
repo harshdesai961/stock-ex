@@ -27,7 +27,12 @@ Builds `docker/app.Dockerfile` for web, server and worker, and connects them to 
 | Postgres | Railway Postgres in the same project | Public TCP proxy, for Vercel and the migrations |
 | Redis | Railway Redis in the same project, password on, `maxmemory-policy noeviction` | Private network, for the game server only |
 
-The AI worker joins in M6. Staging never holds real user data: test accounts only (spec 11).
+Staging never holds real user data: test accounts only (spec 11).
+
+### pgvector and the AI worker (M6)
+
+- **Postgres must have the `vector` extension available**, even with AI off: migration `0001_rule_chunks` runs `CREATE EXTENSION IF NOT EXISTS vector` as the migration role (ADR-0011). Check before the first deploy after M6 by running `SELECT * FROM pg_available_extensions WHERE name = 'vector';` against the staging database. If it returns no row, replace the Postgres service with a pgvector-enabled one (Railway offers a pgvector Postgres template); staging holds only test data, so starting from an empty database is fine.
+- **AI stays off on staging** until the developers choose a provider and create a key with a spending cap. To turn it on: add a third Railway service, `ai-worker`, built from the same repository with `pnpm --filter @stock-ex/ai-worker start` (no public port); give it `DATABASE_URL` (app role), `REDIS_URL`, `FEATURE_AI=true` and the `AI_` variables (docs/DEVELOPMENT.md); set `FEATURE_AI=true` on the server too; then run `pnpm ai:ingest` once against staging. The model key is set only on the worker service.
 
 ### One-time setup (a developer, about 45 minutes)
 

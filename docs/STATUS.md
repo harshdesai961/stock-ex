@@ -3,7 +3,7 @@
 The shared picture of where stock-ex stands: every milestone from `docs/PROJECT_SPEC.md` §16, what
 is built, how, with what, and where to find it.
 
-**Last updated:** 2026-12-14, M4 plan.
+**Last updated:** 2026-12-16, M6 (AI features).
 
 **Keeping it current (both developers):** every pull request that finishes or starts a piece of a
 milestone updates this file in the same PR:
@@ -23,9 +23,9 @@ milestone updates this file in the same PR:
 | M1 Engine, bots, simulator | ✅ Done | Engine, projection, replay, bots and simulator merged; done-when met | #33–#37, #39, #40 |
 | M2 Game server | ✅ Done | Rooms, chat, game start, moves, timers, bots, presence, game over and rematch; done-when met (integration, leak, authorization and concurrency tests) | #15, #17, #19, #23, #42–#47, #52 |
 | M3 Playable web app + staging | 🟡 Nearly done | Mode select, lobby, live table, dialogs, game over and the Playwright tests merged; staging needs its one-time account setup and a game between the developers | #5, #20, #31, #53–#55 |
-| M4 Accounts, privacy, persistence | 🟡 First slice | Sign-in, Google, 18+, Turnstile, email verification; plan for history, replays, stats, leaderboards, export, delete and legal pages in review | #10, #12 |
+| M4 Accounts, privacy, persistence | 🟡 First slice | Sign-in, Google, 18+, Turnstile, email verification; plan for history, replays, stats, leaderboards, export, delete and legal pages merged (#58) | #10, #12, #58 |
 | M5 Polish | ⏳ Head start | Theme, lobby themes, sounds and How to Play exist from earlier PRs | #5, #10, #31 |
-| M6 AI | ⏳ Planned | Spec written (LangGraph bot, commentator, RAG rules assistant, coach, evals); engine hooks ready | #38 |
+| M6 AI | 🟡 Built, in review | AI bot, headlines, rules assistant, coach graph and evals, all with fallbacks and a fake model; live numbers and coach storage (with M4) left | #38, #59 |
 | M7 Ship | ⏳ Not started | n/a | n/a |
 
 ## Current focus
@@ -61,7 +61,8 @@ milestone updates this file in the same PR:
     - the staging deploy workflow and `docs/DEPLOYMENT.md`.
 11. **Next: set up staging** (`docs/DEPLOYMENT.md`, one-time setup, needs Railway and Vercel
     accounts), then both developers finish a game there. That is the last M3 done-when item.
-12. **Review the M4 plan, #58** (`docs/PERSISTENCE_PLAN.md`). Decisions P1 to P4 were
+    Check that staging's Postgres has `pgvector` first (M6 migration).
+12. **M4 plan merged, #58** (`docs/PERSISTENCE_PLAN.md`). Decisions P1 to P4 were
     confirmed on 2026-12-14:
     - a game is saved only if an account holder played; guests are stored as "Guest 3", never
       by nickname;
@@ -70,12 +71,24 @@ milestone updates this file in the same PR:
       more people;
     - legal pages drafted in a PR and reviewed by both developers; the grievance contact comes
       from `GRIEVANCE_EMAIL`.
+13. **Dependabot fixes merged, #56:** esbuild and minimatch overrides (ADR-0010).
+14. **Review M6, in one PR, #59** (`docs/AI_PLAN.md`, A1 to A12; started 2026-12-16 and confirmed
+    with the developers that day):
+    - the AI worker on its own `ai` queue: AI bot (LangGraph), market headlines, rules
+      assistant, coach graph, budgets and a fake model;
+    - the server's AI client, `GET /api/features`, `POST /api/rules/ask` and the `llm` bot level;
+    - the Ask the rules box, the AI level and thoughts and headlines on the tape;
+    - `pnpm ai:ingest`, `pnpm ai:eval`, `pnpm ai:sim`.
+
+    Left for the developers: choose a provider, then run `pnpm ai:eval` and `pnpm ai:sim` with
+    a key and record the numbers in `docs/LEARNING.md`. The coach's "Review my game" button and
+    stored reviews come with M4 match history.
 
 ## Open pull requests and branches
 
 | What | Where | State |
 |---|---|---|
-| #58 M4 plan: history, replays, stats, leaderboards, privacy rights, legal pages | `docs/m4-plan` | In review |
+| #59 M6: the AI features | `feat/ai-m6` | In review |
 
 ---
 
@@ -249,12 +262,13 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 |---|---|---|---|
 | Spec and decisions | ✅ | Spec §9.2–9.5, ADR-0011 (pgvector in Postgres), data inventory, threat model (OWASP LLM Top 10) | `docs/PROJECT_SPEC.md`, `docs/DECISIONS.md` (#38) |
 | Engine hooks | ✅ | `PlayerView` includes legal actions; one `chooseAction` contract; pure helpers usable as tools | `packages/engine/src/view/`, `src/bots/` (#39, #40) |
-| Worker app | 🟡 stub | Exits unless `FEATURE_AI=true` | `apps/ai-worker/src/main.ts` |
-| LLM bot (LangGraph.js) | ⏳ | observe → analyze → decide → validate → fallback to Hard | `apps/ai-worker` |
-| Market commentator | ⏳ | Fictional headlines after each reveal; template fallback | `apps/ai-worker` |
-| Rules assistant (RAG) | ⏳ | pgvector + Postgres full-text, rank fusion, cited Zod answers | `apps/ai-worker`, `rule_chunks` table |
-| Post-game coach | ⏳ | Event-log summary → moments → retrieve → write → verify | `apps/ai-worker`, `game_reviews` table |
-| Evaluations | ⏳ | `pnpm sim` with LLM bots; `pnpm ai:eval` golden set | n/a |
+| Plan | ✅ | A1 to A12, confirmed 2026-12-16; ADR-0014 | `docs/AI_PLAN.md`, `docs/DECISIONS.md` (#59) |
+| Worker app | ✅ | BullMQ worker on the `ai` queue (Zod-checked jobs), any OpenAI-compatible provider by env vars, budgets per minute, day and game in Redis, redacted pino logs; offline hashing embedder and fake model | `apps/ai-worker/src/main.ts`, `src/jobs.ts`, `src/model/` (#59) |
+| LLM bot (LangGraph.js) | ✅ | observe → analyze → decide → validate (one retry) → fallback to Hard; redacted, schema-checked views; the engine checks every move again; thoughts on the tape | `apps/ai-worker/src/bot/`, `apps/server/src/game/` (#59) |
+| Market commentator | ✅ | Templates at once after each reveal, then the model's fictional headlines; filtered, ≤ 100 characters | `apps/ai-worker/src/commentator.ts`, `game.gateway.ts` (#59) |
+| Rules assistant (RAG) | ✅ | `rule_chunks` with pgvector HNSW + full-text, RRF; cited, Zod-checked answers; 24 h cache, 5/min per IP; full-text search when off, slow or over budget; box on How to Play and the table's Quick rules | `apps/ai-worker/src/rules/`, `apps/server/src/ai/`, `apps/web/src/components/ask-rules.tsx` (#59) |
+| Post-game coach | 🟡 | Graph built and tested: summary → moments → retrieve → write → verify → template. Storing reviews and the button wait for M4 match history (A1) | `apps/ai-worker/src/coach/` (#59) |
+| Evaluations | 🟡 | `pnpm ai:eval` (40-question golden set, coach verify rate) and `pnpm ai:sim` run with `--fake`; offline recall@5 81.6%. Live numbers wait for a provider | `apps/ai-worker/src/eval/`, `src/cli/` (#59) |
 
 ---
 
@@ -300,6 +314,9 @@ nodemailer over SMTP (`docs/EMAIL.md`).
   they rejoin; the idle streak (G4) still hands such a seat to a bot. A per-server heartbeat could
   clear them sooner if that turns out to matter.
 - The lobby screen has no controls yet for game settings or bots; they arrive with M3.
+- M6: no AI provider chosen yet. The done-when numbers (recall@5 ≥ 90%, 0 illegal moves, every
+  review verified) need a live `pnpm ai:eval` and `pnpm ai:sim` run with a key.
+- M6: the coach's stored reviews and "Review my game" button arrive with M4 match history.
 
 ## Change log
 
@@ -317,3 +334,4 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 | 2026-12-14 | Game state on the client: table store, `PlayerView → TableView` mapper, Market Tape, server clock; Zustand added | #54 |
 | 2026-12-14 | #53 and #54 merged. M3 PRs 3 to 8 together: live table, dialogs, lobby controls, mode select, fast test clock, multiplayer and bot e2e tests, staging workflow | #55 |
 | 2026-12-14 | #55 merged. M4 plan added: saving games, history, replays, stats, leaderboards, export, delete, inactive accounts, legal pages (P1 to P14) | #58 |
+| 2026-12-16 | #56 and #58 merged. M6: AI worker, AI bot, headlines, rules assistant, coach graph, evals; pgvector image | #59 |

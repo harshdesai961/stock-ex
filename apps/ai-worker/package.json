@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "license": "UNLICENSED",
-  "description": "LangGraph bot and market commentator (Milestone 6, behind FEATURE_AI).",
+  "description": "AI bot, market commentator, rules assistant and post-game coach (Milestone 6, behind FEATURE_AI).",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "dev": "tsx watch src/main.ts",
@@ -12,11 +12,23 @@
     "lint": "eslint . --max-warnings 0",
     "lint:fix": "eslint . --fix",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests",
-    "test:watch": "vitest --passWithNoTests"
+    "test": "vitest run --project unit",
+    "test:watch": "vitest --project unit",
+    "ai:ingest": "tsx src/cli/ingest.ts",
+    "ai:eval": "tsx src/cli/eval.ts",
+    "ai:sim": "tsx src/cli/sim.ts",
+    "test:integration": "vitest run --project integration"
   },
   "dependencies": {
-    "@stock-ex/shared": "workspace:*"
+    "@langchain/core": "1.5.4",
+    "@langchain/langgraph": "1.7.10",
+    "@stock-ex/db": "workspace:*",
+    "@stock-ex/engine": "workspace:*",
+    "@stock-ex/shared": "workspace:*",
+    "bullmq": "6.7.13",
+    "ioredis": "6.1.1",
+    "pino": "10.4.0",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@stock-ex/config": "workspace:*",

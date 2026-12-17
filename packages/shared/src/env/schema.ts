@@ -101,7 +101,21 @@ export const webEnvSchema = commonEnvSchema.extend({
 
 export const workerEnvSchema = commonEnvSchema.extend({
   REDIS_URL: redisUrl,
+  /** The app role: reads and writes rule_chunks (docs/AI_PLAN.md A7). */
+  DATABASE_URL: postgresUrl,
   FEATURE_AI: booleanFlag.default(false),
+  // The model provider: any OpenAI-compatible API (docs/AI_PLAN.md A4). Without AI_API_KEY,
+  // AI_CHAT_MODEL and AI_EMBEDDING_MODEL the worker runs and answers with every fallback.
+  AI_BASE_URL: url.default('https://api.openai.com/v1'),
+  AI_API_KEY: optional(z.string().min(1)),
+  AI_CHAT_MODEL: optional(z.string().min(1).max(100)),
+  AI_EMBEDDING_MODEL: optional(z.string().min(1).max(100)),
+  /** Embeddings from another provider; each falls back to the AI_ value above. */
+  AI_EMBEDDING_BASE_URL: optional(url),
+  AI_EMBEDDING_API_KEY: optional(z.string().min(1)),
+  /** Spending guards (A12): model calls per day and per minute, across every worker. */
+  AI_DAILY_CALL_BUDGET: z.coerce.number().int().min(0).default(2000),
+  AI_CALLS_PER_MINUTE: z.coerce.number().int().min(0).default(60),
 });
 
 /** Variables docker-compose.yml reads; checked by `pnpm healthcheck`. */

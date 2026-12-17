@@ -19,6 +19,8 @@ export const LIMITS = {
   roomsPerUser: { max: 20, windowSeconds: 60 },
   /** Chat messages per person (spec 12.2: 8 chats / 10 s). */
   chatPerUser: { max: 8, windowSeconds: 10 },
+  /** Rules-assistant questions per client IP (docs/AI_PLAN.md A11). */
+  rulesPerIp: { max: 5, windowSeconds: 60 },
 } as const satisfies Record<string, Limit>;
 
 /** A socket sending this many times its limit in one window is disconnected. */

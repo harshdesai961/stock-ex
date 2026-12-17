@@ -10,6 +10,7 @@ import {
 } from '@stock-ex/engine';
 import { describe, expect, it } from 'vitest';
 import {
+  aiBotMove,
   applyMove,
   applyTimer,
   botMove,
@@ -239,6 +240,39 @@ describe('botMove', () => {
     if (!away) throw new Error('no change');
     const done = accepted(botMove(away, HUMAN, 'medium', NOW));
     expect(done.snapshot.log.at(-1)).toMatchObject({ kind: 'ACTION', playerId: HUMAN });
+  });
+});
+
+describe('aiBotMove', () => {
+  it("plays the AI's own move when the engine accepts it", () => {
+    const snapshot = untilTurnOf(fresh(), BOT);
+    const { outcome, proposed } = aiBotMove(snapshot, BOT, { type: 'PASS' }, NOW);
+    expect(proposed).toBe(true);
+    expect(accepted(outcome).snapshot.log.at(-1)).toEqual({
+      kind: 'ACTION',
+      playerId: BOT,
+      action: { type: 'PASS' },
+    });
+    // The generator is the Hard fallback's; an AI move leaves it as it was.
+    expect(seatOf(accepted(outcome).snapshot, BOT)?.rng).toEqual(seatOf(snapshot, BOT)?.rng);
+  });
+
+  it('plays as Hard when there is no proposal or the engine refuses it', () => {
+    const snapshot = untilTurnOf(fresh(), BOT);
+    const none = aiBotMove(snapshot, BOT, null, NOW);
+    expect(none.proposed).toBe(false);
+    expect(accepted(none.outcome).snapshot.log.at(-1)).toMatchObject({ playerId: BOT });
+    const greedy = aiBotMove(snapshot, BOT, { type: 'BUY', companyId: 'C1', qty: 199_000 }, NOW);
+    expect(greedy.proposed).toBe(false);
+    expect(accepted(greedy.outcome).snapshot.state.version).toBe(snapshot.state.version + 1);
+  });
+
+  it('never moves for a person', () => {
+    const snapshot = untilTurnOf(fresh(), HUMAN);
+    expect(aiBotMove(snapshot, HUMAN, { type: 'PASS' }, NOW).outcome).toMatchObject({
+      ok: false,
+      error: { code: 'conflict' },
+    });
   });
 });
 

@@ -1,11 +1,18 @@
-import type { GameEventsMessage, GameStateMessage, RoomView } from '@stock-ex/shared';
+import type {
+  BotThoughtMessage,
+  GameEventsMessage,
+  GameStateMessage,
+  HeadlinesMessage,
+  RoomView,
+} from '@stock-ex/shared';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { toTableView } from './game-mapper';
 import { describeEvent } from './game-tape';
 import type { TableView, TapeEntry } from './table-view';
 
-// One table's live game state (docs/WEB_APP_PLAN.md W5), fed only by `game:state` and
-// `game:events`. The page creates one store per room and drops it on leaving.
+// One table's live game state (docs/WEB_APP_PLAN.md W5), fed by `game:state` and `game:events`,
+// plus `game:headlines` and `game:botThought` when AI is on (docs/AI_PLAN.md A10). The page
+// creates one store per room and drops it on leaving.
 
 /** Tape lines kept; older ones scroll away. */
 export const TAPE_LIMIT = 100;
@@ -29,6 +36,10 @@ export interface GameTableState {
   readonly receiveState: (message: GameStateMessage) => void;
   /** Adds a batch to the tape once; a batch already seen is ignored. */
   readonly receiveEvents: (message: GameEventsMessage) => void;
+  /** Headlines for the period's big movers; the model's replace the templates in place. */
+  readonly receiveHeadlines: (message: HeadlinesMessage) => void;
+  /** An AI bot's comment on its move, as a tape line. */
+  readonly receiveThought: (message: BotThoughtMessage) => void;
   readonly setOffset: (offset: number) => void;
   /** Forgets the game (back to the lobby, or a rematch's countdown); keeps the clock offset. */
   readonly reset: () => void;
@@ -46,6 +57,12 @@ const EMPTY = {
   eventsVersion: -1,
   startedAt: null,
 } as const satisfies Partial<GameTableState>;
+
+/** Seconds since the market opened, on the server's clock: the tape's time stamp. */
+function secondsIn(state: GameTableState): number {
+  const serverNow = state.serverNow();
+  return Math.max(0, Math.floor((serverNow - (state.startedAt ?? serverNow)) / 1000));
+}
 
 export function createGameStore(now: () => number = Date.now): GameTableStore {
   return createStore<GameTableState>()((set, get) => ({
@@ -66,6 +83,38 @@ export function createGameStore(now: () => number = Date.now): GameTableStore {
       const { message: held, startedAt, serverNow } = get();
       if (held && message.view.version < held.view.version) return;
       set({ message, startedAt: message.startedAt ?? startedAt ?? serverNow() });
+    },
+
+    receiveHeadlines: ({ period, items }) => {
+      const state = get();
+      const atSeconds = secondsIn(state);
+      const byId = new Map(state.tape.map((e) => [e.id, e]));
+      const fresh: TapeEntry[] = [];
+      for (const [i, item] of items.entries()) {
+        const id = `h.${period}.${i}`;
+        const text = `Headline: ${item.text}`;
+        const held = byId.get(id);
+        // A model headline keeps the template's place and time stamp.
+        if (held) byId.set(id, { ...held, text });
+        else fresh.push({ id, text, tone: 'neutral', atSeconds });
+      }
+      // The biggest mover's headline on top, like the order the server sends.
+      const tape = [...fresh, ...state.tape.map((e) => byId.get(e.id) ?? e)];
+      set({ tape: tape.slice(0, TAPE_LIMIT) });
+    },
+
+    receiveThought: ({ playerId, version, thought }) => {
+      const state = get();
+      const id = `t.${version}.${playerId}`;
+      if (state.tape.some((e) => e.id === id)) return;
+      const name = state.message?.view.players.find((p) => p.id === playerId)?.name ?? 'A trader';
+      const entry: TapeEntry = {
+        id,
+        text: `${name}: “${thought}”`,
+        tone: 'neutral',
+        atSeconds: secondsIn(state),
+      };
+      set({ tape: [entry, ...state.tape].slice(0, TAPE_LIMIT) });
     },
 
     receiveEvents: ({ toVersion, events }) => {

@@ -4,6 +4,7 @@ import { Sparkles } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { AskRules } from '@/components/ask-rules';
 import { ManualIndex } from '@/components/manual-index';
 import { SlideText } from '@/components/motion';
 import { ScreenshotSlot } from '@/components/screenshot-slot';
@@ -89,6 +90,8 @@ export default function HowToPlayPage() {
           </p>
 
           <ManualIndex items={CONTENTS} compact />
+
+          <AskRules className="mt-8" />
 
           <Section id="big-idea" title="The big idea">
             <p>

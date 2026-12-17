@@ -39,10 +39,12 @@ Guests provide no email, phone, birth date, location or contacts.
 
 | Data | Purpose | Where | Processor | Retention |
 |---|---|---|---|---|
-| Rules assistant question (≤ 300 characters) | Answer it from the rules text | Sent to the model and embedding provider; never stored. Logs keep only its length, latency and the cited section ids | Model and embedding provider | Not stored |
-| Rules assistant rate-limit counters (key = account or guest id, or IP) | Cap cost and abuse | Redis | Hosting Redis provider | Expire with their window |
-| Post-game coach review (accounts only) | Show the review again without another model call | Postgres `game_reviews` | Hosting DB provider | With the game history: deleted or anonymised when the account is deleted |
-| Game data sent to the model (a bot's view, a finished game's events) | LLM bot moves, headlines, coach reviews | Sent with seat labels ("Player 3") instead of names; no ids, no chat | Model provider | Not stored by us beyond `game_reviews` |
+| Rules assistant question (3 to 300 characters) | Answer it from the rules text | Sent to the model and embedding provider; never stored or logged. Logs keep only its length, latency and the cited section ids | Model and embedding provider | Not stored |
+| Rules assistant answer cache (key = SHA-256 of the lower-cased question; value = the answer and citations) | Answer a repeated question without another model call | Redis | Hosting Redis provider | 24 hours |
+| Rules assistant rate-limit counters (key = client IP; How to Play needs no sign-in) | Cap cost and abuse | Redis | Hosting Redis provider | 60 seconds |
+| AI call counters (per minute, per day, per game code) | Budgets in the worker | Redis | Hosting Redis provider | 2 minutes, 2 days and 1 day |
+| Post-game coach review (accounts only; arrives with M4 match history, not stored yet) | Show the review again without another model call | Postgres `game_reviews` | Hosting DB provider | With the game history: deleted or anonymised when the account is deleted |
+| Game data sent to the model (a bot's own view, a period's price changes, a finished game's summary) | AI bot moves, headlines, coach reviews | Sent with "You" and seat labels ("Player 3") instead of names; no member, account or guest ids, no chat. Bot thoughts and headlines come back and are broadcast to the room, not stored | Model provider | Not stored by us beyond `game_reviews` |
 
 ## Operational data
 
