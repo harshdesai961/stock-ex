@@ -21,20 +21,20 @@
   },
   "dependencies": {
     "@langchain/core": "1.5.4",
-    "@langchain/langgraph": "1.7.10",
+    "@langchain/langgraph": "1.8.0",
     "@stock-ex/db": "workspace:*",
     "@stock-ex/engine": "workspace:*",
     "@stock-ex/shared": "workspace:*",
-    "bullmq": "6.7.13",
-    "ioredis": "6.1.1",
+    "bullmq": "6.7.14",
+    "ioredis": "6.2.0",
     "pino": "10.4.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@stock-ex/config": "workspace:*",
     "@types/node": "24.19.2",
-    "eslint": "10.16.0",
-    "tsx": "4.23.15",
+    "eslint": "10.17.0",
+    "tsx": "4.23.16",
     "typescript": "6.0.3",
     "vitest": "5.1.2"
   }
