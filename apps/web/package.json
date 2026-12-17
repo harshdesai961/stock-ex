@@ -39,7 +39,7 @@
     "@playwright/test": "1.65.2",
     "@stock-ex/config": "workspace:*",
     "@tailwindcss/postcss": "4.3.5",
-    "@types/node": "24.19.2",
+    "@types/node": "26.6.12",
     "@types/nodemailer": "8.0.2",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
