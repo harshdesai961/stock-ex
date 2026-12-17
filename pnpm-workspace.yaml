@@ -18,6 +18,9 @@ overrides:
   # GHSA-3924-r96c-gp9w (low). @nestjs/cli 12.0.15 (latest) pins minimatch 11.0.9; the lockfile
   # refresh already moved ESLint and typescript-eslint to 11.0.13.
   '@nestjs/cli>minimatch': 11.0.13
+  # GHSA-p4f5-76q4-ffq7 (critical). vitest 5.1.2 (latest) resolves vite 8.3.5; 8.3.8 is the last
+  # 8.3 patch. Test tooling only: vite never ships in the web app or server.
+  vite: 8.3.8
 # Accepted advisories with no patched release yet (docs/DECISIONS.md ADR-0010). Remove each
 # entry as soon as a fixed version exists, then upgrade or override instead.
 auditConfig:
