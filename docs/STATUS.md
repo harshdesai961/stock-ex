@@ -22,8 +22,8 @@ milestone updates this file in the same PR:
 | M0 Secure scaffold | ✅ Done | All items except the branch ruleset (owner action) | initial commit, #13 |
 | M1 Engine, bots, simulator | ✅ Done | Engine, projection, replay, bots and simulator merged; done-when met | #33–#37, #39, #40 |
 | M2 Game server | ✅ Done | Rooms, chat, game start, moves, timers, bots, presence, game over and rematch; done-when met (integration, leak, authorization and concurrency tests) | #15, #17, #19, #23, #42–#47, #52 |
-| M3 Playable web app + staging | 🟡 Nearly done | Live table, dialogs, lobby controls, bot games, e2e tests and the staging workflow merged; staging itself not set up yet | #5, #20, #31, #53–#55 |
-| M4 Accounts, privacy, persistence | 🟡 First slice | Sign-in, Google, 18+, Turnstile, email verification; no history, export or delete yet | #10, #12 |
+| M3 Playable web app + staging | 🟡 Nearly done | Mode select, lobby, live table, dialogs, game over and the Playwright tests merged; staging needs its one-time account setup and a game between the developers | #5, #20, #31, #53–#55 |
+| M4 Accounts, privacy, persistence | 🟡 First slice | Sign-in, Google, 18+, Turnstile, email verification; plan for history, replays, stats, leaderboards, export, delete and legal pages merged (#58) | #10, #12, #58 |
 | M5 Polish | ⏳ Head start | Theme, lobby themes, sounds and How to Play exist from earlier PRs | #5, #10, #31 |
 | M6 AI | 🟡 Built, in review | AI bot, headlines, rules assistant, coach graph and evals, all with fallbacks and a fake model; live numbers and coach storage (with M4) left | #38, M6 PR |
 | M7 Ship | ⏳ Not started | n/a | n/a |
@@ -52,18 +52,27 @@ milestone updates this file in the same PR:
    - casual public rooms come after M3.
 9. **M3 PR 2 merged, #54:** game state on the client: the Zustand table store, the
    `PlayerView → TableView` mapper, the Market Tape lines and the server clock offset.
-10. **M3 PRs 3 to 8 merged, #55:**
+10. **M3 PRs 3 to 8 merged, in one PR, #55:**
     - the table on real games, with resend-safe moves;
     - the trade, windfall and decision dialogs, the AFK banner and game over with rematch;
     - lobby host controls and the countdown;
     - the mode select with bot games;
     - the fast test clock and the Playwright multiplayer and bot tests;
     - the staging deploy workflow and `docs/DEPLOYMENT.md`.
-11. **Next for M3: set up staging** (`docs/DEPLOYMENT.md`, one-time setup, needs Railway and
-    Vercel accounts), then both developers finish a game there. That is the last M3 done-when
-    item. Check that staging's Postgres has `pgvector` first (M6 migration).
-12. **Dependabot fixes merged, #56:** esbuild and minimatch overrides (ADR-0010).
-13. **Review M6, in one PR** (`docs/AI_PLAN.md`, A1 to A12; started 2026-12-16 and confirmed
+11. **Next: set up staging** (`docs/DEPLOYMENT.md`, one-time setup, needs Railway and Vercel
+    accounts), then both developers finish a game there. That is the last M3 done-when item.
+    Check that staging's Postgres has `pgvector` first (M6 migration).
+12. **M4 plan merged, #58** (`docs/PERSISTENCE_PLAN.md`). Decisions P1 to P4 were
+    confirmed on 2026-12-14:
+    - a game is saved only if an account holder played; guests are stored as "Guest 3", never
+      by nickname;
+    - a game is kept while at least one seat links to an account, then deleted;
+    - leaderboards by wins, all-time and weekly (Monday IST), counting only games with two or
+      more people;
+    - legal pages drafted in a PR and reviewed by both developers; the grievance contact comes
+      from `GRIEVANCE_EMAIL`.
+13. **Dependabot fixes merged, #56:** esbuild and minimatch overrides (ADR-0010).
+14. **Review M6, in one PR** (`docs/AI_PLAN.md`, A1 to A12; started 2026-12-16 and confirmed
     with the developers that day):
     - the AI worker on its own `ai` queue: AI bot (LangGraph), market headlines, rules
       assistant, coach graph, budgets and a fake model;
@@ -204,6 +213,8 @@ table draws a `TableView` that `toTableView` maps from the server's `game:state`
 **Done when** (spec): a finished game appears in history and replays correctly; export and delete
 work end to end.
 
+**Plan:** `docs/PERSISTENCE_PLAN.md`: nine PRs, decisions P1 to P14.
+
 **How it's built:** Better Auth in Next.js with the Drizzle adapter; sessions in Postgres;
 nodemailer over SMTP (`docs/EMAIL.md`).
 
@@ -215,6 +226,7 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 | Turnstile | ✅ | On sign-up and reset requests, verified server-side | `src/components/auth-card.tsx`, `src/lib/auth.ts` | #10 |
 | Email verification and password reset | ✅ | No session before verification; sessions revoked on reset | `src/lib/email/`, `app/reset-password/` | #10 |
 | Profiles and account page | ✅ | Display name, avatar, sign out everywhere | `packages/db/src/profiles.ts`, `app/account/` | #10 |
+| M4 plan (the rest of M4) | 🟡 | Saving finished games, history, replay viewer, stats, leaderboards, export, delete, inactive accounts, legal pages; nine PRs, decisions P1 to P14 (P1 to P4 confirmed) | `docs/PERSISTENCE_PLAN.md` | #58 |
 | Data export and account deletion | ⏳ | n/a | n/a | n/a |
 | Inactive-account job (3 years) | ⏳ | n/a | n/a | n/a |
 | Games and events tables | ⏳ | `games`, `game_players`, `game_events` (append-only), `user_stats` | `packages/db/src/schema/` | n/a |
@@ -285,6 +297,8 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 | Personal data we hold | `docs/DATA_INVENTORY.md` |
 | Engine design | `docs/ENGINE_PLAN.md` |
 | Game server design (M2) | `docs/GAME_SERVER_PLAN.md` |
+| Web app design (M3) | `docs/WEB_APP_PLAN.md` |
+| Game history, privacy rights and legal pages design (M4) | `docs/PERSISTENCE_PLAN.md` |
 | Email setup | `docs/EMAIL.md` |
 | Deployments | `docs/DEPLOYMENT.md` |
 | Incidents and breach steps | `docs/INCIDENT_RUNBOOK.md` |
@@ -319,4 +333,5 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 | 2026-12-14 | #52 merged: M2 done. M3 plan added (W1 to W10) | #53 |
 | 2026-12-14 | Game state on the client: table store, `PlayerView → TableView` mapper, Market Tape, server clock; Zustand added | #54 |
 | 2026-12-14 | #53 and #54 merged. M3 PRs 3 to 8 together: live table, dialogs, lobby controls, mode select, fast test clock, multiplayer and bot e2e tests, staging workflow | #55 |
-| 2026-12-16 | #55 and #56 merged. M6: AI worker, AI bot, headlines, rules assistant, coach graph, evals; pgvector image | M6 PR |
+| 2026-12-14 | #55 merged. M4 plan added: saving games, history, replays, stats, leaderboards, export, delete, inactive accounts, legal pages (P1 to P14) | #58 |
+| 2026-12-16 | #56 and #58 merged. M6: AI worker, AI bot, headlines, rules assistant, coach graph, evals; pgvector image | M6 PR |
