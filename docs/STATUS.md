@@ -25,7 +25,7 @@ milestone updates this file in the same PR:
 | M3 Playable web app + staging | 🟡 Nearly done | Mode select, lobby, live table, dialogs, game over and the Playwright tests merged; staging needs its one-time account setup and a game between the developers | #5, #20, #31, #53–#55 |
 | M4 Accounts, privacy, persistence | 🟡 First slice | Sign-in, Google, 18+, Turnstile, email verification; plan for history, replays, stats, leaderboards, export, delete and legal pages merged (#58) | #10, #12, #58 |
 | M5 Polish | ⏳ Head start | Theme, lobby themes, sounds and How to Play exist from earlier PRs | #5, #10, #31 |
-| M6 AI | 🟡 Built, in review | AI bot, headlines, rules assistant, coach graph and evals, all with fallbacks and a fake model; live numbers and coach storage (with M4) left | #38, M6 PR |
+| M6 AI | 🟡 Built, in review | AI bot, headlines, rules assistant, coach graph and evals, all with fallbacks and a fake model; live numbers and coach storage (with M4) left | #38, #59 |
 | M7 Ship | ⏳ Not started | n/a | n/a |
 
 ## Current focus
@@ -72,7 +72,7 @@ milestone updates this file in the same PR:
     - legal pages drafted in a PR and reviewed by both developers; the grievance contact comes
       from `GRIEVANCE_EMAIL`.
 13. **Dependabot fixes merged, #56:** esbuild and minimatch overrides (ADR-0010).
-14. **Review M6, in one PR** (`docs/AI_PLAN.md`, A1 to A12; started 2026-12-16 and confirmed
+14. **Review M6, in one PR, #59** (`docs/AI_PLAN.md`, A1 to A12; started 2026-12-16 and confirmed
     with the developers that day):
     - the AI worker on its own `ai` queue: AI bot (LangGraph), market headlines, rules
       assistant, coach graph, budgets and a fake model;
@@ -88,7 +88,7 @@ milestone updates this file in the same PR:
 
 | What | Where | State |
 |---|---|---|
-| M6: the AI features | `feat/ai-m6` | In review |
+| #59 M6: the AI features | `feat/ai-m6` | In review |
 
 ---
 
@@ -262,13 +262,13 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 |---|---|---|---|
 | Spec and decisions | ✅ | Spec §9.2–9.5, ADR-0011 (pgvector in Postgres), data inventory, threat model (OWASP LLM Top 10) | `docs/PROJECT_SPEC.md`, `docs/DECISIONS.md` (#38) |
 | Engine hooks | ✅ | `PlayerView` includes legal actions; one `chooseAction` contract; pure helpers usable as tools | `packages/engine/src/view/`, `src/bots/` (#39, #40) |
-| Plan | ✅ | A1 to A12, confirmed 2026-12-16; ADR-0014 | `docs/AI_PLAN.md`, `docs/DECISIONS.md` (M6 PR) |
-| Worker app | ✅ | BullMQ worker on the `ai` queue (Zod-checked jobs), any OpenAI-compatible provider by env vars, budgets per minute, day and game in Redis, redacted pino logs; offline hashing embedder and fake model | `apps/ai-worker/src/main.ts`, `src/jobs.ts`, `src/model/` (M6 PR) |
-| LLM bot (LangGraph.js) | ✅ | observe → analyze → decide → validate (one retry) → fallback to Hard; redacted, schema-checked views; the engine checks every move again; thoughts on the tape | `apps/ai-worker/src/bot/`, `apps/server/src/game/` (M6 PR) |
-| Market commentator | ✅ | Templates at once after each reveal, then the model's fictional headlines; filtered, ≤ 100 characters | `apps/ai-worker/src/commentator.ts`, `game.gateway.ts` (M6 PR) |
-| Rules assistant (RAG) | ✅ | `rule_chunks` with pgvector HNSW + full-text, RRF; cited, Zod-checked answers; 24 h cache, 5/min per IP; full-text search when off, slow or over budget; box on How to Play and the table's Quick rules | `apps/ai-worker/src/rules/`, `apps/server/src/ai/`, `apps/web/src/components/ask-rules.tsx` (M6 PR) |
-| Post-game coach | 🟡 | Graph built and tested: summary → moments → retrieve → write → verify → template. Storing reviews and the button wait for M4 match history (A1) | `apps/ai-worker/src/coach/` (M6 PR) |
-| Evaluations | 🟡 | `pnpm ai:eval` (40-question golden set, coach verify rate) and `pnpm ai:sim` run with `--fake`; offline recall@5 81.6%. Live numbers wait for a provider | `apps/ai-worker/src/eval/`, `src/cli/` (M6 PR) |
+| Plan | ✅ | A1 to A12, confirmed 2026-12-16; ADR-0014 | `docs/AI_PLAN.md`, `docs/DECISIONS.md` (#59) |
+| Worker app | ✅ | BullMQ worker on the `ai` queue (Zod-checked jobs), any OpenAI-compatible provider by env vars, budgets per minute, day and game in Redis, redacted pino logs; offline hashing embedder and fake model | `apps/ai-worker/src/main.ts`, `src/jobs.ts`, `src/model/` (#59) |
+| LLM bot (LangGraph.js) | ✅ | observe → analyze → decide → validate (one retry) → fallback to Hard; redacted, schema-checked views; the engine checks every move again; thoughts on the tape | `apps/ai-worker/src/bot/`, `apps/server/src/game/` (#59) |
+| Market commentator | ✅ | Templates at once after each reveal, then the model's fictional headlines; filtered, ≤ 100 characters | `apps/ai-worker/src/commentator.ts`, `game.gateway.ts` (#59) |
+| Rules assistant (RAG) | ✅ | `rule_chunks` with pgvector HNSW + full-text, RRF; cited, Zod-checked answers; 24 h cache, 5/min per IP; full-text search when off, slow or over budget; box on How to Play and the table's Quick rules | `apps/ai-worker/src/rules/`, `apps/server/src/ai/`, `apps/web/src/components/ask-rules.tsx` (#59) |
+| Post-game coach | 🟡 | Graph built and tested: summary → moments → retrieve → write → verify → template. Storing reviews and the button wait for M4 match history (A1) | `apps/ai-worker/src/coach/` (#59) |
+| Evaluations | 🟡 | `pnpm ai:eval` (40-question golden set, coach verify rate) and `pnpm ai:sim` run with `--fake`; offline recall@5 81.6%. Live numbers wait for a provider | `apps/ai-worker/src/eval/`, `src/cli/` (#59) |
 
 ---
 
@@ -334,4 +334,4 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 | 2026-12-14 | Game state on the client: table store, `PlayerView → TableView` mapper, Market Tape, server clock; Zustand added | #54 |
 | 2026-12-14 | #53 and #54 merged. M3 PRs 3 to 8 together: live table, dialogs, lobby controls, mode select, fast test clock, multiplayer and bot e2e tests, staging workflow | #55 |
 | 2026-12-14 | #55 merged. M4 plan added: saving games, history, replays, stats, leaderboards, export, delete, inactive accounts, legal pages (P1 to P14) | #58 |
-| 2026-12-16 | #56 and #58 merged. M6: AI worker, AI bot, headlines, rules assistant, coach graph, evals; pgvector image | M6 PR |
+| 2026-12-16 | #56 and #58 merged. M6: AI worker, AI bot, headlines, rules assistant, coach graph, evals; pgvector image | #59 |
