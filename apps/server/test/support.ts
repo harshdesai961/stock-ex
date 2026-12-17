@@ -9,7 +9,9 @@ import type { AppOptions } from '../src/app.module.js';
 import { createApp } from '../src/bootstrap.js';
 
 /** One game server on a random port, as behind a proxy, plus helpers to drive real clients. */
-export async function startServer(options: AppOptions & { addressBase: number }) {
+export async function startServer(
+  options: AppOptions & { addressBase: number; env?: Partial<ServerEnv> },
+) {
   loadRootEnv();
   const env: ServerEnv = parseEnv('server-test', serverEnvSchema);
   const redis = new Redis(env.REDIS_URL);
@@ -17,7 +19,7 @@ export async function startServer(options: AppOptions & { addressBase: number })
   if (keys.length > 0) await redis.del(...keys);
   await redis.quit();
   const app: INestApplication = await createApp(
-    { ...env, TRUST_PROXY: true },
+    { ...env, TRUST_PROXY: true, ...options.env },
     pino({ level: 'silent' }),
     options,
   );
@@ -55,6 +57,8 @@ export async function startServer(options: AppOptions & { addressBase: number })
 
   return {
     app,
+    url,
+    env,
     guest,
     client,
     /** Disconnects every client opened so far. */

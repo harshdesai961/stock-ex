@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { BotThoughtMessage, HeadlinesMessage } from './ai.js';
 import { chatReportSchema, chatSendSchema, type ChatMessage } from './chat.js';
 import {
   gameActionSchema,
@@ -104,6 +105,10 @@ export interface ServerToClientEvents {
   'game:events': (message: GameEventsMessage) => void;
   /** A new chat message in your room. */
   'chat:message': (message: ChatMessage) => void;
+  /** An AI bot's short comment on its move (FEATURE_AI). */
+  'game:botThought': (message: BotThoughtMessage) => void;
+  /** Fictional headlines for the period's big movers (FEATURE_AI). */
+  'game:headlines': (message: HeadlinesMessage) => void;
 }
 
 type Handler<E extends ClientEvent, R> = (

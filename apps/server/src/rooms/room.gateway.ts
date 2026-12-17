@@ -22,6 +22,7 @@ import { GameQueue } from '../game/game-queue.js';
 import { GameStore } from '../game/game-store.js';
 import { stateFor, viewerChannel } from '../game/game-views.js';
 import { GAME_TIMING, type GameTiming } from '../game/timing.js';
+import { AiClient } from '../ai/ai-client.js';
 import { InFlight } from '../realtime/in-flight.js';
 import { LIMITS, RateLimitService } from '../realtime/rate-limit.js';
 import { badRequest, type GameServer, type GameSocket } from '../realtime/socket.gateway.js';
@@ -37,6 +38,10 @@ export const BAD_PAYLOAD = 'That message wasn’t in the expected format.';
 const TOO_MANY: Ack<never> = {
   ok: false,
   error: { code: 'rate_limited', message: 'You’ve made a lot of rooms and bots. Wait a minute.' },
+};
+const NO_AI: Ack<never> = {
+  ok: false,
+  error: { code: 'forbidden', message: 'AI players are not available on this server.' },
 };
 export const NOT_IN_ROOM: Ack<never> = {
   ok: false,
@@ -62,6 +67,7 @@ export class RoomGateway implements OnGatewayDisconnect<GameSocket> {
     @Inject(GameQueue) private readonly jobs: GameQueue,
     @Inject(GAME_TIMING) private readonly timing: GameTiming,
     @Inject(InFlight) private readonly inFlight: InFlight,
+    @Inject(AiClient) private readonly ai: AiClient,
   ) {}
 
   @SubscribeMessage('room:create')
@@ -167,6 +173,8 @@ export class RoomGateway implements OnGatewayDisconnect<GameSocket> {
     const input = parse(roomAddBotSchema, payload);
     if (!input) return badRequest(BAD_PAYLOAD);
     if (!socket.data.roomCode) return NOT_IN_ROOM;
+    // AI players need the AI worker (FEATURE_AI, docs/AI_PLAN.md A9).
+    if (input.level === 'llm' && !this.ai.enabled) return NO_AI;
     if (!(await this.allowNew(socket.data.identity.id))) return TOO_MANY;
     const names = shuffled(BOT_NAMES);
     return this.hostChange(socket, (room, identityId) =>

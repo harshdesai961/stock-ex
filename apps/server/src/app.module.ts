@@ -1,6 +1,9 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { AiClient } from './ai/ai-client.js';
+import { AiController } from './ai/ai.controller.js';
+import { RulesService } from './ai/rules.service.js';
 import { SERVER_ENV, type ServerEnv } from './config/env.js';
 import { HealthController } from './health/health.controller.js';
 import { GameGateway } from './game/game.gateway.js';
@@ -33,7 +36,7 @@ export class AppModule {
         // HTTP rate limit per IP (spec 12.2). Socket limits are added with the gateway in M2.
         ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
       ],
-      controllers: [HealthController],
+      controllers: [HealthController, AiController],
       providers: [
         { provide: SERVER_ENV, useValue: env },
         { provide: APP_GUARD, useClass: ThrottlerGuard },
@@ -55,6 +58,9 @@ export class AppModule {
         GameStore,
         GameQueue,
         GameGateway,
+        // AI (FEATURE_AI, M6): the `ai` queue to the worker and the rules assistant.
+        AiClient,
+        RulesService,
       ],
     };
   }

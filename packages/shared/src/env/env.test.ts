@@ -49,13 +49,14 @@ describe('parseEnv', () => {
   });
 
   it('treats feature flags strictly', () => {
-    expect(
-      parseEnv('worker', workerEnvSchema, { REDIS_URL: validServer.REDIS_URL, FEATURE_AI: 'true' })
-        .FEATURE_AI,
-    ).toBe(true);
-    expect(() =>
-      parseEnv('worker', workerEnvSchema, { REDIS_URL: validServer.REDIS_URL, FEATURE_AI: 'yes' }),
-    ).toThrow(/FEATURE_AI/);
+    // The worker needs Postgres for retrieval (M6) as well as Redis for its queue.
+    const worker = { REDIS_URL: validServer.REDIS_URL, DATABASE_URL: validServer.DATABASE_URL };
+    expect(parseEnv('worker', workerEnvSchema, { ...worker, FEATURE_AI: 'true' }).FEATURE_AI).toBe(
+      true,
+    );
+    expect(() => parseEnv('worker', workerEnvSchema, { ...worker, FEATURE_AI: 'yes' })).toThrow(
+      /FEATURE_AI/,
+    );
   });
 
   it('treats an empty optional value as unset', () => {

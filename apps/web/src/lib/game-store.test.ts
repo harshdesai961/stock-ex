@@ -72,6 +72,32 @@ describe('game store', () => {
     expect(store.getState().tape).toHaveLength(TAPE_LIMIT);
   });
 
+  it('puts headlines on the tape, the model’s replacing the templates in place', () => {
+    const { store, advance } = setup();
+    store.getState().receiveState(stateMessage(game.state, 'asha'));
+    const template = { companyId: 'C6' as const, text: 'Vidya Infotech soars (+38%)' };
+    const second = { companyId: 'C1' as const, text: 'Sanjeevani Pharma slips (−25%)' };
+    store.getState().receiveHeadlines({ period: 1, items: [template, second], source: 'template' });
+    advance(3_000);
+    store.getState().receiveThought({ playerId: 'bot-1', version: 9, thought: 'Buying the dip.' });
+    store.getState().receiveHeadlines({
+      period: 1,
+      items: [
+        { companyId: 'C6', text: 'Vidya Infotech rides the cloud' },
+        { companyId: 'C1', text: 'Sanjeevani Pharma catches a cold' },
+      ],
+      source: 'model',
+    });
+    expect(store.getState().tape.map((e) => [e.text, e.atSeconds])).toEqual([
+      ['Medium bot: “Buying the dip.”', 3],
+      ['Headline: Vidya Infotech rides the cloud', 0],
+      ['Headline: Sanjeevani Pharma catches a cold', 0],
+    ]);
+    // The same thought twice (a resend) is one line.
+    store.getState().receiveThought({ playerId: 'bot-1', version: 9, thought: 'Buying the dip.' });
+    expect(store.getState().tape).toHaveLength(3);
+  });
+
   it('draws the table on the server’s clock', () => {
     const { store } = setup();
     expect(tableViewOf(store.getState(), 'ABCDE', null)).toBeNull();

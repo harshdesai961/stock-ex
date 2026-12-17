@@ -16,6 +16,7 @@ The product spec is `docs/PROJECT_SPEC.md`; it wins over every other document.
 | `pnpm db:generate` / `pnpm db:migrate` | Create / apply Drizzle migrations |
 | `pnpm db:reset` | Wipe and rebuild the **local** DB (refuses non-localhost) |
 | `pnpm sim -- --games 1000` | Bot-vs-bot engine simulations (M1) |
+| `pnpm ai:ingest` / `pnpm ai:eval` / `pnpm ai:sim` | M6: index the rules for retrieval; evaluate the rules assistant and coach; AI bots vs heuristic bots (`--fake` needs no provider) |
 
 Scripts must work from PowerShell, bash and the Desktop app (which may not load the shell profile): write Node scripts, not shell scripts.
 

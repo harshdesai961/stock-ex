@@ -156,6 +156,29 @@ Things to know:
 |---|---|---|
 | `GAME_CLOCK` | How long the game server's timers run | `normal`. `fast` turns every timer into seconds (3-second turns, 1.5-second decisions, quick bots) so the Playwright multiplayer test can finish a game; Playwright starts its own server with it. The server refuses `fast` when `NODE_ENV=production`. |
 
+#### AI features (M6)
+
+Off by default, and nothing else needs them. Only `apps/ai-worker` reads the `AI_` variables; the game server reads only `FEATURE_AI`. Design and decisions: `docs/AI_PLAN.md`.
+
+| Variable | Needed for | Default / local value |
+|---|---|---|
+| `FEATURE_AI` | The AI bot level, headlines, the rules assistant, and starting the worker | `false`. With `true` the server offers "AI" bots and `/api/rules/ask`, and `pnpm dev` starts the worker. |
+| `AI_BASE_URL` | Where the model API lives: any provider with OpenAI-style `/chat/completions` and `/embeddings` endpoints, or a local server | `https://api.openai.com/v1` (a placeholder; no provider has been chosen) |
+| `AI_API_KEY` | The provider key. **Your own key, in your own `.env` only.** Set a monthly spending cap at the provider when you create it | Empty: no chat model. The AI bot plays as Hard, headlines use templates, the rules assistant shows matching sections |
+| `AI_CHAT_MODEL` | The chat model's name at that provider | Empty (same effect as no key) |
+| `AI_EMBEDDING_MODEL` | The embedding model; it must return 1,024 numbers (or accept `dimensions: 1024`) | Empty: a local hashing embedder (`local-hash-1024`) is used, so search still works offline, less well |
+| `AI_EMBEDDING_BASE_URL`, `AI_EMBEDDING_API_KEY` | Embeddings from a different provider | Empty: the `AI_BASE_URL` / `AI_API_KEY` values |
+| `AI_DAILY_CALL_BUDGET`, `AI_CALLS_PER_MINUTE` | Caps on model calls across every AI feature (Redis counters) | `2000` and `60`. Over a cap, the fallbacks answer |
+
+To try it:
+
+1. Set `FEATURE_AI=true` (and the key and model names, if you have them) in your `.env`.
+2. `pnpm ai:ingest` indexes `docs/rules/rules.md` and the How to Play page into `rule_chunks`. Run it again after either changes, or after changing `AI_EMBEDDING_MODEL`; unchanged chunks are skipped.
+3. `pnpm dev`. "AI" appears as a bot level, and How to Play and the table's Quick rules get an **Ask the rules** box.
+4. The Desktop app's launch list has `server-ai` and `worker-ai`, which start those two with `FEATURE_AI=true` without editing `.env`.
+
+Postgres now runs the `pgvector/pgvector:0.8.7-pg18-trixie` image on a new volume, `pgvector-data`. The first `docker compose up -d` after pulling M6 starts an empty database: run `pnpm bootstrap` (or `pnpm db:roles`, `pnpm db:migrate`, `pnpm db:seed`). Your old `pgdata` volume is not touched; delete it with `docker volume rm` once you don't need it.
+
 `docs/EMAIL.md` walks through filling in the SMTP values for Gmail, Brevo, Resend and Mailtrap. `RESEND_API_KEY` was removed: Resend is now used through its SMTP server like any other provider. An old `RESEND_API_KEY` line in your `.env` is ignored and can be deleted.
 
 ### 4.4 One-command setup (after M0)
@@ -283,6 +306,10 @@ Push your branch even if it isn't finished. Open it as a **draft PR** (`gh pr cr
 | `pnpm db:studio` | Browse the database in the browser |
 | `pnpm db:reset` | **Wipe** your local database and re-migrate and re-seed (refuses on non-local databases) |
 | `pnpm sim -- --games 1000` | Run bot-vs-bot simulations of the engine |
+| `pnpm ai:ingest` | Index the rules and How to Play into `rule_chunks` (M6; re-embeds only what changed) |
+| `pnpm ai:eval [-- --fake] [--max-calls 300]` | Rules assistant recall@5, citation accuracy and "not covered" answers on the golden set, plus the coach's verify rate on simulated games. Uses your configured model under a call cap; `--fake` runs the whole pipeline with no provider |
+| `pnpm ai:sim -- --games 10 --bots llm,hard,medium [--max-calls 500] [--fake]` | AI bots against the heuristic bots: wins, illegal moves caught, fallbacks, model calls and latency. Exits non-zero if an illegal move ever reached the engine |
+| `pnpm --filter @stock-ex/ai-worker test:integration` | Ingest and hybrid search against your local pgvector (inside a transaction that is rolled back) |
 
 Docker:
 

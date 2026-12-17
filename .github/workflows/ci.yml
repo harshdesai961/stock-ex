@@ -59,6 +59,7 @@ jobs:
       - run: pnpm --filter @stock-ex/db db:roles
       - run: pnpm --filter @stock-ex/db db:migrate
       - run: pnpm --filter @stock-ex/server test:integration
+      - run: pnpm --filter @stock-ex/ai-worker test:integration
 
   e2e:
     name: E2E + accessibility (Playwright + axe)

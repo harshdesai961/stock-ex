@@ -6,6 +6,20 @@
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["--filter", "@stock-ex/web", "dev"],
       "port": 3000
+    },
+    {
+      "name": "server-ai",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@stock-ex/server", "dev"],
+      "env": { "FEATURE_AI": "true" },
+      "port": 4000
+    },
+    {
+      "name": "worker-ai",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@stock-ex/ai-worker", "dev"],
+      "env": { "FEATURE_AI": "true" },
+      "port": 4100
     }
   ]
 }

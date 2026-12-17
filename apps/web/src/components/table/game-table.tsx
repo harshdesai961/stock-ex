@@ -29,6 +29,7 @@ import { DeedTile, type DeedActions } from './deed-tile';
 import { CardBack, GameCard } from './game-cards';
 import { CompanyLogo, NoteKey, RoleRosette, type RoleKind } from './pieces';
 import { PriceHistory } from './price-history';
+import { AskRules } from '../ask-rules';
 import { RulesCard } from './rules-card';
 import { TableChat } from './table-chat';
 import { TableDialog } from './table-dialog';
@@ -593,6 +594,7 @@ export function GameTable({
           title="Quick rules"
         >
           <RulesCard />
+          <AskRules atTable className="mt-4" />
         </TableDialog>
         {children}
       </div>

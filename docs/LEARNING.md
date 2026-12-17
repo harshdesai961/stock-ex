@@ -199,3 +199,66 @@ run on a push to `main` in this repository, so a pull request never sees the sta
 It migrates first, then deploys the server, then the web app, then checks both health
 endpoints.
 → `.github/workflows/deploy-staging.yml`, `docs/DEPLOYMENT.md`
+
+## Milestone 6: AI features
+
+### The model suggests, the server decides
+An AI bot never makes a move itself. The worker gets the bot's own view, asks the model for one
+of the legal actions, checks the answer against that list (one retry with the reason), and sends
+back a proposal. The server then plays it through the engine at the same version, exactly like
+a click. If anything goes wrong (no model, too slow, an illegal or malformed answer), the bot
+plays as Hard instead, so a game never waits on a provider.
+→ `apps/ai-worker/src/bot/graph.ts`, `apps/server/src/game/game-rules.ts` (`aiBotMove`)
+
+### A second queue, and waiting outside the room
+The game server and the worker talk through a BullMQ queue called `ai`, next to the `game`
+queue. The server waits for the answer with a deadline (8 s for a move), but outside the room's
+one-at-a-time queue, so chat and other players' moves keep flowing while a model thinks. Jobs and
+replies are both Zod-checked, like anything else crossing a boundary.
+→ `apps/server/src/ai/ai-client.ts`, `apps/ai-worker/src/jobs.ts`
+
+### What the model sees
+The bot's view goes through `redactView` first: names become "You" and "Player 2", member ids
+become seat labels, and the server checks the result against a schema before it is queued. The
+model never sees chat, ids or another player's hand. An integration test searches every AI job
+for real names and ids.
+→ `packages/shared/src/ai.ts`, `apps/server/test/ai.int.test.ts`
+
+### Searching the rules two ways at once
+The rules assistant (RAG: retrieval-augmented generation) first finds the passages that answer a
+question, then asks the model to answer only from those, citing them.
+- Finding uses two searches in Postgres: a vector search (pgvector), which matches meaning, and
+  full-text search, which matches exact words like "Debenture".
+- Reciprocal rank fusion merges the two lists: a passage scores 1/(60 + rank) in each list it
+  appears in, so one that ranks well in both rises to the top.
+- The answer must cite only passages it was given; otherwise the matching passages are shown
+  instead. With AI off, the server runs the full-text half alone, so the box still helps.
+
+→ `apps/ai-worker/src/rules/`, `packages/db/src/rules.ts`
+
+### Testing without a provider
+The tests and CI never call a paid API. A fake chat model returns scripted, valid answers, and a
+local embedder turns text into numbers by hashing its words. That makes the whole pipeline run
+offline: `pnpm ai:eval -- --fake` and `pnpm ai:sim -- --fake`. Hashing matches words, not
+meaning, so its recall is a floor (81.6%), not the 90% target.
+→ `apps/ai-worker/src/model/local.ts`, `src/eval/`
+
+### Numbers the coach is not allowed to invent
+The coach picks a few moments from a finished game (best period, a sale just before a rise, a
+role missed by a few thousand shares) and asks the model to explain them with rule citations.
+`verify` then refuses any review that mentions a number not in the facts, or cites a passage it
+wasn't given. Two failed tries fall back to a plain template.
+→ `apps/ai-worker/src/coach/`
+
+### Spending limits that fail closed
+Every model call goes through `GuardedChat`, which counts calls per minute, per day and per game
+in Redis. If Redis can't give a count, the call is refused rather than allowed: running out of
+budget only means the fallbacks answer. Without a model configured nothing is counted.
+→ `apps/ai-worker/src/model/guards.ts`
+
+### Live numbers (to fill in)
+Run by a developer with their own key, recorded here:
+
+| Date | Provider and models | `ai:eval` recall@5 | Citations right | Not covered | Coach verified | `ai:sim` AI wins | Illegal moves reaching the engine | Fallback rate | p95 move latency |
+|---|---|---|---|---|---|---|---|---|---|
+| | | | | | | | | | |

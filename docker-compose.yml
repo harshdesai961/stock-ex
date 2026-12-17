@@ -5,7 +5,9 @@ name: stock-ex
 
 services:
   postgres:
-    image: postgres:18-alpine # pin the major version; bump deliberately
+    # pgvector for the rules assistant (docs/AI_PLAN.md A6). Debian-based, so it gets its own volume:
+    # the old Alpine volume `pgdata` is left alone (glibc and musl sort text differently).
+    image: pgvector/pgvector:0.8.7-pg18-trixie # pin pgvector and the Postgres major; bump deliberately
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
@@ -14,7 +16,7 @@ services:
     ports:
       - '127.0.0.1:5432:5432' # reachable only from your own machine
     volumes:
-      - pgdata:/var/lib/postgresql # Postgres 18+ image mounts here (not .../data)
+      - pgvector-data:/var/lib/postgresql # Postgres 18+ image mounts here (not .../data)
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
       interval: 5s
@@ -87,5 +89,5 @@ services:
       redis: { condition: service_healthy }
 
 volumes:
-  pgdata:
+  pgvector-data:
   redisdata:

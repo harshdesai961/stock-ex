@@ -8,9 +8,11 @@ import {
   NICKNAME_MAX,
   nicknameSchema,
   type Ack,
+  type BotThoughtMessage,
   type ChatMessage,
   type GameEventsMessage,
   type GameStateMessage,
+  type HeadlinesMessage,
   type RoomJoined,
   type RoomMemberView,
   type RoomRole,
@@ -186,9 +188,17 @@ export function RoomLobby({ code, signedInAs }: { code: string; signedInAs?: str
     const onGameEvents = (message: GameEventsMessage) => {
       store.getState().receiveEvents(message);
     };
+    const onHeadlines = (message: HeadlinesMessage) => {
+      store.getState().receiveHeadlines(message);
+    };
+    const onThought = (message: BotThoughtMessage) => {
+      store.getState().receiveThought(message);
+    };
     socket.on('room:state', onState);
     socket.on('game:state', onGameState);
     socket.on('game:events', onGameEvents);
+    socket.on('game:headlines', onHeadlines);
+    socket.on('game:botThought', onThought);
     socket.on('chat:message', onChat);
     socket.on('room:removed', onRemoved);
     socket.on('connect', onConnect);
@@ -197,6 +207,8 @@ export function RoomLobby({ code, signedInAs }: { code: string; signedInAs?: str
       socket.off('room:state', onState);
       socket.off('game:state', onGameState);
       socket.off('game:events', onGameEvents);
+      socket.off('game:headlines', onHeadlines);
+      socket.off('game:botThought', onThought);
       socket.off('chat:message', onChat);
       socket.off('room:removed', onRemoved);
       socket.off('connect', onConnect);
