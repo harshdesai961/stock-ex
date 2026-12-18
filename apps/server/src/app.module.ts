@@ -11,6 +11,11 @@ import { GameQueue } from './game/game-queue.js';
 import { GameStore } from './game/game-store.js';
 import { GAME_TIMING, timingFor, type GameTiming } from './game/timing.js';
 import { HealthService } from './health/health.service.js';
+import { HistoryService } from './history/history.service.js';
+import { LeaderboardController } from './history/leaderboard.controller.js';
+import { LeaderboardService } from './history/leaderboard.service.js';
+import { MaintenanceService } from './history/maintenance.service.js';
+import { ServerDb } from './history/server-db.js';
 import { InFlight } from './realtime/in-flight.js';
 import { RateLimitService } from './realtime/rate-limit.js';
 import { SocketAuthService } from './realtime/socket-auth.service.js';
@@ -36,7 +41,7 @@ export class AppModule {
         // HTTP rate limit per IP (spec 12.2). Socket limits are added with the gateway in M2.
         ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
       ],
-      controllers: [HealthController, AiController],
+      controllers: [HealthController, AiController, LeaderboardController],
       providers: [
         { provide: SERVER_ENV, useValue: env },
         { provide: APP_GUARD, useClass: ThrottlerGuard },
@@ -58,6 +63,11 @@ export class AppModule {
         GameStore,
         GameQueue,
         GameGateway,
+        // Saved games, leaderboards and the daily account clean-up (docs/PERSISTENCE_PLAN.md).
+        ServerDb,
+        LeaderboardService,
+        HistoryService,
+        MaintenanceService,
         // AI (FEATURE_AI, M6): the `ai` queue to the worker and the rules assistant.
         AiClient,
         RulesService,

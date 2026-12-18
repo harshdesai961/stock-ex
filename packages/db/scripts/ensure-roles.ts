@@ -38,6 +38,17 @@ run('db:roles', async () => {
       ]) AS s`;
     for (const { s } of grants) await sql.unsafe(s);
 
+    // The move log is append-only (docs/PERSISTENCE_PLAN.md section 4): the grant above gave the
+    // app role UPDATE and DELETE on every table, so take them back here. Before the first
+    // migration the table doesn't exist yet; its migration does the same revoke.
+    const [{ present } = { present: false }] = await sql<{ present: boolean }[]>`
+      SELECT to_regclass('public.game_events') IS NOT NULL AS present`;
+    if (present) {
+      const [{ revoke } = { revoke: '' }] = await sql<{ revoke: string }[]>`
+        SELECT format('REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.game_events FROM %I', ${role}::text) AS revoke`;
+      await sql.unsafe(revoke);
+    }
+
     console.log(
       `[db:roles] app role "${role}" ${exists ? 'updated' : 'created'} with data-only privileges.`,
     );

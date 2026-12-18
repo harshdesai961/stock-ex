@@ -2,6 +2,12 @@
 // no clock and no unseeded randomness (enforced by the engine ESLint rules).
 // Built in steps; see docs/ENGINE_PLAN.md section 10.
 export const ENGINE_VERSION = '0.1.0';
+/**
+ * Saved games record this number (docs/PERSISTENCE_PLAN.md P6). Bump it with any rule change
+ * that would make an old move log replay differently; older games then show their results
+ * but not their replay.
+ */
+export const RULES_VERSION = 1;
 
 export {
   COMPANIES,

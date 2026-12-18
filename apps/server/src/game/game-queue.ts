@@ -17,6 +17,14 @@ const OPTIONS: JobsOptions = {
   removeOnFail: 100,
 };
 
+/** Saving a game waits on Postgres, so it retries for longer (about a minute in all). */
+const SAVE_OPTIONS: JobsOptions = {
+  attempts: 6,
+  backoff: { type: 'exponential', delay: 2000 },
+  removeOnComplete: true,
+  removeOnFail: 100,
+};
+
 /** BullMQ ids may not contain ':', so the parts are joined with '.'. */
 export function jobId(job: GameJob): string {
   switch (job.kind) {
@@ -28,6 +36,10 @@ export function jobId(job: GameJob): string {
       return `${job.code}.${job.version}.bot.${job.playerId}`;
     case 'afk':
       return `${job.code}.afk.${job.memberId}.${job.since}`;
+    case 'persist':
+      return `persist.${job.gameId}`;
+    case 'maintenance':
+      return 'maintenance';
   }
 }
 
@@ -49,10 +61,23 @@ export class GameQueue {
 
   async add(job: GameJob, delayMs: number): Promise<void> {
     await this.queue.add(job.kind, job, {
-      ...OPTIONS,
+      ...(job.kind === 'persist' ? SAVE_OPTIONS : OPTIONS),
       jobId: jobId(job),
       delay: Math.max(0, Math.round(delayMs)),
     });
+  }
+
+  /**
+   * The daily account clean-up (docs/PERSISTENCE_PLAN.md P13) at 03:00 IST. A job scheduler
+   * lives in Redis, so every server calling this keeps one schedule, and one server runs it.
+   */
+  async scheduleMaintenance(): Promise<void> {
+    const job: GameJob = { kind: 'maintenance' };
+    await this.queue.upsertJobScheduler(
+      'maintenance',
+      { pattern: '0 3 * * *', tz: 'Asia/Kolkata' },
+      { name: job.kind, data: job, opts: { removeOnComplete: true, removeOnFail: 20 } },
+    );
   }
 
   /** Best effort: a countdown job that still runs finds the countdown gone. */

@@ -29,7 +29,16 @@ test('landing page sends a nonce-based CSP and hardening headers', async ({ page
   expect(headers['x-powered-by']).toBeUndefined();
 });
 
-for (const path of ['/', '/how-to-play', '/play']) {
+for (const path of [
+  '/',
+  '/how-to-play',
+  '/play',
+  '/leaderboards',
+  '/privacy',
+  '/terms',
+  '/community-guidelines',
+  '/grievance',
+]) {
   test(`${path} runs under the CSP without violations`, async ({ page }) => {
     const violations: string[] = [];
     page.on('console', (message) => {

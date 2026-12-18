@@ -28,6 +28,8 @@ import {
   type Mover,
 } from '@stock-ex/shared';
 import { AiClient } from '../ai/ai-client.js';
+import { HistoryService } from '../history/history.service.js';
+import { MaintenanceService } from '../history/maintenance.service.js';
 import { InFlight } from '../realtime/in-flight.js';
 import { badRequest, type GameServer, type GameSocket } from '../realtime/socket.gateway.js';
 import { BAD_PAYLOAD, failure, NOT_IN_ROOM, parse, roomChannel } from '../rooms/room.gateway.js';
@@ -76,6 +78,8 @@ export class GameGateway implements OnApplicationBootstrap, BeforeApplicationShu
     @Inject(GAME_TIMING) private readonly timing: GameTiming,
     @Inject(InFlight) private readonly inFlight: InFlight,
     @Inject(AiClient) private readonly ai: AiClient,
+    @Inject(HistoryService) private readonly history: HistoryService,
+    @Inject(MaintenanceService) private readonly maintenance: MaintenanceService,
   ) {}
 
   /** Starts this server's worker, then puts back any job a crash may have lost. */
@@ -83,6 +87,9 @@ export class GameGateway implements OnApplicationBootstrap, BeforeApplicationShu
     this.jobs.start((job) => this.inFlight.track(this.runJob(job)));
     this.inFlight.track(this.recover()).catch((error: unknown) => {
       this.logger.error({ error }, 'timer recovery failed');
+    });
+    this.inFlight.track(this.jobs.scheduleMaintenance()).catch((error: unknown) => {
+      this.logger.error({ error }, 'could not schedule the daily maintenance');
     });
   }
 
@@ -278,6 +285,10 @@ export class GameGateway implements OnApplicationBootstrap, BeforeApplicationShu
         return this.botTurn(job);
       case 'afk':
         return this.afk(job);
+      case 'persist':
+        return this.history.persist(job.gameId);
+      case 'maintenance':
+        return this.maintenance.run().then(() => undefined);
     }
   }
 
@@ -466,6 +477,10 @@ export class GameGateway implements OnApplicationBootstrap, BeforeApplicationShu
       // In the room's queue already. The snapshot (with the seed) stays until the room expires.
       const finished = await this.rooms.change(room.code, rules.finish);
       if (finished.ok && finished.room) this.broadcastRoom(finished.room);
+      // Match history (docs/PERSISTENCE_PLAN.md 5.1); boot recovery retries if Redis fails here.
+      await this.history.recordFinished(room, changed.snapshot).catch((error: unknown) => {
+        this.logger.error({ code: room.code, error }, 'could not queue the finished game');
+      });
       return;
     }
     // The move is saved; if Redis can't take the jobs now, recovery or the next move will.
@@ -499,6 +514,11 @@ export class GameGateway implements OnApplicationBootstrap, BeforeApplicationShu
   private async recover() {
     for (const code of await this.games.store.ids()) {
       const [room, snapshot] = await Promise.all([this.rooms.get(code), this.games.get(code)]);
+      // A finished game whose record a crash may have lost: recording again is a no-op if not.
+      if (room?.status === 'finished' && snapshot) {
+        await this.history.recordFinished(room, snapshot);
+        continue;
+      }
       if (room?.status !== 'playing' || !snapshot) continue;
       await this.schedule(code, snapshot);
       for (const m of room.members) {
@@ -506,6 +526,9 @@ export class GameGateway implements OnApplicationBootstrap, BeforeApplicationShu
         const job: GameJob = { kind: 'afk', code, memberId: m.memberId, since: m.awaySince };
         await this.jobs.add(job, m.awaySince + this.timing.graceMs - Date.now());
       }
+    }
+    for (const gameId of await this.history.pending()) {
+      await this.jobs.add({ kind: 'persist', gameId }, 0);
     }
     for (const code of await this.rooms.ids()) {
       const room = await this.rooms.get(code);
