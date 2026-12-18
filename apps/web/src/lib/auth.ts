@@ -1,20 +1,26 @@
 import { drizzleAdapter } from '@better-auth/drizzle-adapter';
-import { createProfile, schema, touchProfile } from '@stock-ex/db';
-import { cleanDisplayName, displayNameSchema, signUpRequestSchema } from '@stock-ex/shared';
+import { acceptPolicy, createProfile, deleteAccount, schema, touchProfile } from '@stock-ex/db';
+import {
+  cleanDisplayName,
+  displayNameSchema,
+  POLICY_VERSION,
+  signUpRequestSchema,
+} from '@stock-ex/shared';
 import { betterAuth } from 'better-auth';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { nextCookies } from 'better-auth/next-js';
 import { captcha } from 'better-auth/plugins';
 import { after } from 'next/server';
 import { getDb } from './db';
-import { EMAIL_SETTINGS } from './email/config';
-import { sendEmail } from './email/mailer';
 import {
+  deleteAccountEmail,
+  EMAIL_SETTINGS,
   existingAccountEmail,
   resetPasswordEmail,
   verificationEmail,
   type EmailMessage,
-} from './email/templates';
+} from '@stock-ex/mail';
+import { sendEmail } from './email/mailer';
 import { serverEnv } from './env';
 
 /** Social sign-in providers this app knows about, in the order the buttons appear. */
@@ -102,6 +108,22 @@ function createAuth() {
 
     socialProviders: socialConfig(),
 
+    user: {
+      // "Delete my account" (spec 8, docs/PERSISTENCE_PLAN.md P11): the page asks email accounts
+      // for their password, then everyone confirms through an emailed link. One transaction
+      // deletes the account and anonymises its seats in saved games; Better Auth then finds the
+      // user gone, clears the session cookie and is done.
+      deleteUser: {
+        enabled: true,
+        deleteTokenExpiresIn: EMAIL_SETTINGS.deleteLinkSeconds,
+        sendDeleteAccountVerification: ({ user, url }) =>
+          sendAuthEmail(deleteAccountEmail(user.email, user.name, url)),
+        beforeDelete: async (user) => {
+          await deleteAccount(db, user.id);
+        },
+      },
+    },
+
     account: {
       // We only need to know who the person is, but Better Auth still stores the tokens the
       // provider hands back; keep them encrypted at rest (spec 12.3, minimisation).
@@ -131,6 +153,8 @@ function createAuth() {
         '/send-verification-email': { window: 300, max: 3 },
         // Each call creates an OAuth state row; real people click this a few times at most.
         '/sign-in/social': { window: 60, max: 10 },
+        // Password guessing through the delete form, or flooding someone's inbox with links.
+        '/delete-user': { window: 900, max: 3 },
       },
     },
 
@@ -178,7 +202,10 @@ function createAuth() {
           // Every account gets a profile. Only the email form records the 18+ tick right away;
           // social accounts confirm on their account page.
           after: async (user, ctx) => {
-            await createProfile(db, user.id, ctx?.path === '/sign-up/email' ? new Date() : null);
+            const byForm = ctx?.path === '/sign-up/email';
+            await createProfile(db, user.id, byForm ? new Date() : null);
+            // The form's separate Privacy Policy and Terms box, checked in the hook above (P14).
+            if (byForm) await acceptPolicy(db, user.id, POLICY_VERSION);
           },
         },
       },
@@ -186,6 +213,13 @@ function createAuth() {
         create: {
           after: async (session) => {
             await touchProfile(db, session.userId);
+          },
+        },
+        // A session refreshed by use counts as activity too (spec 12.3, PERSISTENCE_PLAN P13).
+        update: {
+          after: async (session) => {
+            const userId = (session as { userId?: unknown }).userId;
+            if (typeof userId === 'string') await touchProfile(db, userId);
           },
         },
       },

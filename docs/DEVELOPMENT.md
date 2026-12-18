@@ -126,10 +126,11 @@ Rules:
 
 | Variable | Needed for | Default / local value |
 |---|---|---|
-| `SMTP_HOST` | Sending verification and password-reset emails | Empty: each email is printed in the `pnpm dev` terminal instead. Production refuses to send without it. |
+| `SMTP_HOST` | Sending verification, password-reset and delete-account emails (web app) and the inactive-account notice (game server); both read the same variables | Empty: each email is printed in the `pnpm dev` terminal instead. Production refuses to send without it. |
 | `SMTP_PORT`, `SMTP_SECURE` | How to connect | `587` + `false` (STARTTLS). Use `465` + `true` for TLS from the start. |
 | `SMTP_USER`, `SMTP_PASSWORD` | Logging in to the mail server | Empty. Use an app password or an SMTP key, never your normal email password. |
 | `EMAIL_FROM` | The From line people see | `stock-ex <no-reply@localhost>` |
+| `GRIEVANCE_EMAIL` | The grievance contact on `/grievance` and in the Privacy Policy (spec 12.3) | Empty in development (the page says so). **Required in production:** the web app refuses to start without it. CI uses `grievance@example.com`. |
 | `GOOGLE_*`, `DISCORD_*`, `FACEBOOK_*`, `TWITTER_*` (`_CLIENT_ID`, `_CLIENT_SECRET`) | Social sign-in buttons | Empty: the button says the provider isn't set up yet. |
 
 #### Turning on Google sign-in (about 10 minutes, free)

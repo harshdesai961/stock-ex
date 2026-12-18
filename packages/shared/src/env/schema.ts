@@ -53,6 +53,22 @@ export const dbEnvSchema = z.object({
     .refine((v) => !PLACEHOLDER.test(v), 'still has the CHANGE-ME placeholder from .env.example'),
 });
 
+/**
+ * Outgoing email (docs/EMAIL.md), read by the web app (verification, password reset, account
+ * deletion) and the game server (inactivity notices). Without SMTP_HOST, development prints each
+ * email to the terminal and production refuses to send.
+ */
+const mailFields = {
+  SMTP_HOST: optional(z.string()),
+  SMTP_PORT: port.default(587),
+  /** true = TLS from the first byte (port 465); false = STARTTLS upgrade (port 587). */
+  SMTP_SECURE: booleanFlag.default(false),
+  SMTP_USER: optional(z.string()),
+  SMTP_PASSWORD: optional(z.string()),
+  /** The From header, e.g. `stock-ex <no-reply@your-domain.com>`. */
+  EMAIL_FROM: z.string().min(3).default('stock-ex <no-reply@localhost>'),
+};
+
 export const serverEnvSchema = commonEnvSchema.extend({
   DATABASE_URL: postgresUrl,
   REDIS_URL: redisUrl,
@@ -66,38 +82,42 @@ export const serverEnvSchema = commonEnvSchema.extend({
   FEATURE_AI: booleanFlag.default(false),
   /** `fast` shortens every game timer for end-to-end tests; refused in production. */
   GAME_CLOCK: z.enum(['normal', 'fast']).default('normal'),
+  ...mailFields,
 });
 
-export const webEnvSchema = commonEnvSchema.extend({
-  DATABASE_URL: postgresUrl,
-  WEB_URL: url,
-  SERVER_URL: url,
-  NEXT_PUBLIC_SERVER_URL: url,
-  BETTER_AUTH_SECRET: secret,
-  SOCKET_TOKEN_SECRET: secret,
-  // Social sign-in: each button appears only when both its id and secret are set.
-  GOOGLE_CLIENT_ID: optional(z.string()),
-  GOOGLE_CLIENT_SECRET: optional(z.string()),
-  DISCORD_CLIENT_ID: optional(z.string()),
-  DISCORD_CLIENT_SECRET: optional(z.string()),
-  FACEBOOK_CLIENT_ID: optional(z.string()),
-  FACEBOOK_CLIENT_SECRET: optional(z.string()),
-  TWITTER_CLIENT_ID: optional(z.string()),
-  TWITTER_CLIENT_SECRET: optional(z.string()),
-  // Outgoing email (verification, password reset). Without SMTP_HOST, development prints
-  // each email to the terminal and production refuses to send (docs/EMAIL.md).
-  SMTP_HOST: optional(z.string()),
-  SMTP_PORT: port.default(587),
-  /** true = TLS from the first byte (port 465); false = STARTTLS upgrade (port 587). */
-  SMTP_SECURE: booleanFlag.default(false),
-  SMTP_USER: optional(z.string()),
-  SMTP_PASSWORD: optional(z.string()),
-  /** The From header, e.g. `stock-ex <no-reply@your-domain.com>`. */
-  EMAIL_FROM: z.string().min(3).default('stock-ex <no-reply@localhost>'),
-  TURNSTILE_SITE_KEY: z.string().min(1),
-  TURNSTILE_SECRET_KEY: z.string().min(1),
-  SENTRY_DSN: optional(url),
-});
+export const webEnvSchema = commonEnvSchema
+  .extend({
+    DATABASE_URL: postgresUrl,
+    WEB_URL: url,
+    SERVER_URL: url,
+    NEXT_PUBLIC_SERVER_URL: url,
+    BETTER_AUTH_SECRET: secret,
+    SOCKET_TOKEN_SECRET: secret,
+    // Social sign-in: each button appears only when both its id and secret are set.
+    GOOGLE_CLIENT_ID: optional(z.string()),
+    GOOGLE_CLIENT_SECRET: optional(z.string()),
+    DISCORD_CLIENT_ID: optional(z.string()),
+    DISCORD_CLIENT_SECRET: optional(z.string()),
+    FACEBOOK_CLIENT_ID: optional(z.string()),
+    FACEBOOK_CLIENT_SECRET: optional(z.string()),
+    TWITTER_CLIENT_ID: optional(z.string()),
+    TWITTER_CLIENT_SECRET: optional(z.string()),
+    ...mailFields,
+    TURNSTILE_SITE_KEY: z.string().min(1),
+    TURNSTILE_SECRET_KEY: z.string().min(1),
+    SENTRY_DSN: optional(url),
+    /** The published grievance mailbox (spec 12.3, docs/PERSISTENCE_PLAN.md P4). */
+    GRIEVANCE_EMAIL: optional(z.email()),
+  })
+  .superRefine((env, ctx) => {
+    if (env.NODE_ENV === 'production' && !env.GRIEVANCE_EMAIL) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['GRIEVANCE_EMAIL'],
+        message: 'is required in production: the grievance page must show a real mailbox',
+      });
+    }
+  });
 
 export const workerEnvSchema = commonEnvSchema.extend({
   REDIS_URL: redisUrl,

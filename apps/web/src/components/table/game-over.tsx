@@ -18,6 +18,7 @@ export function GameOverDialog({
   youId,
   isHost,
   hostName,
+  saved = false,
   onRematch,
   onClose,
 }: {
@@ -28,6 +29,8 @@ export function GameOverDialog({
   youId: string | null;
   isHost: boolean;
   hostName: string;
+  /** True for an account in a seat: the game is saved to their history (P1). */
+  saved?: boolean;
   onRematch: (mode: RematchMode) => void;
   onClose: () => void;
 }) {
@@ -98,6 +101,11 @@ export function GameOverDialog({
           ) : (
             <p className="gt-form-note">Waiting for {hostName} to choose a rematch.</p>
           )}
+          {saved ? (
+            <Link href="/history" className="gt-btn is-plain">
+              View in history
+            </Link>
+          ) : null}
           <Link href="/" className="gt-btn is-plain">
             Home
           </Link>

@@ -14,6 +14,7 @@ const valid = {
   email: '  Player@Example.com ',
   password: 'correct horse',
   ageConfirmed: true as const,
+  policyAccepted: true as const,
 };
 
 describe('signUpSchema', () => {
@@ -26,6 +27,12 @@ describe('signUpSchema', () => {
     const result = signUpSchema.safeParse({ ...valid, ageConfirmed: false });
     expect(result.success).toBe(false);
     if (!result.success) expect(fieldErrors(result.error).ageConfirmed).toMatch(/18 or older/);
+  });
+
+  it('requires the policy box separately from the 18+ box', () => {
+    const result = signUpSchema.safeParse({ ...valid, policyAccepted: false });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(fieldErrors(result.error).policyAccepted).toMatch(/Privacy Policy/);
   });
 
   it('enforces password length 8 to 128', () => {
@@ -66,7 +73,13 @@ describe('passwordStrength', () => {
 });
 
 describe('signUpRequestSchema', () => {
-  const body = { name: 'Dalal Don', email: 'a@b.co', password: 'x'.repeat(8), ageConfirmed: true };
+  const body = {
+    name: 'Dalal Don',
+    email: 'a@b.co',
+    password: 'x'.repeat(8),
+    ageConfirmed: true,
+    policyAccepted: true,
+  };
 
   it('requires the 18+ flag on the server too', () => {
     expect(signUpRequestSchema.safeParse(body).success).toBe(true);
@@ -74,6 +87,10 @@ describe('signUpRequestSchema', () => {
     const missing: Partial<typeof body> = { ...body };
     delete missing.ageConfirmed;
     expect(signUpRequestSchema.safeParse(missing).success).toBe(false);
+  });
+
+  it('requires the policy flag on the server too', () => {
+    expect(signUpRequestSchema.safeParse({ ...body, policyAccepted: false }).success).toBe(false);
   });
 
   it('lets the auth library’s own keys through', () => {

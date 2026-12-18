@@ -1,4 +1,4 @@
-import { EMAIL_SETTINGS } from './config';
+import { EMAIL_SETTINGS } from './config.js';
 
 export interface EmailMessage {
   to: string;
@@ -78,6 +78,51 @@ export function existingAccountEmail(to: string, name: string, loginUrl: string)
       'Go to log in',
       loginUrl,
       'If it wasn’t you, ignore this email. Nothing about your account changed.',
+    ),
+  };
+}
+
+/** The confirmation link for "Delete my account" (docs/PERSISTENCE_PLAN.md P11). */
+export function deleteAccountEmail(to: string, name: string, url: string): EmailMessage {
+  const valid = hours(EMAIL_SETTINGS.deleteLinkSeconds);
+  return {
+    to,
+    subject: EMAIL_SETTINGS.subjects.deleteAccount,
+    text: `Hi ${name},\n\nYou asked to delete your stock-ex account. Open this link in the browser where you are signed in to confirm:\n${url}\n\nThis deletes your email, sign-in details, profile and stats for good; your results in other players' match history stay, without your name. The link works for ${valid} hour${valid === 1 ? '' : 's'}. If it wasn't you, ignore this email and change your password.`,
+    html: layout(
+      'Confirm deleting your account',
+      `Hi ${escapeHtml(name)}, you asked to delete your account. This deletes your email, sign-in details, profile and stats for good. Your results in other players’ match history stay, without your name. Open the link in the browser where you are signed in.`,
+      'Delete my account',
+      url,
+      `The link works for ${valid} hour${valid === 1 ? '' : 's'}. If it wasn’t you, ignore this email and change your password.`,
+    ),
+  };
+}
+
+/**
+ * The one notice before an inactive account is deleted (spec 12.3, PERSISTENCE_PLAN P13). It links
+ * only to the normal sign-in page and carries no token, so it can't be reused for phishing.
+ */
+export function inactiveAccountEmail(
+  to: string,
+  name: string,
+  loginUrl: string,
+  deleteOn: Date,
+): EmailMessage {
+  const date = new Intl.DateTimeFormat('en-IN', {
+    dateStyle: 'long',
+    timeZone: 'Asia/Kolkata',
+  }).format(deleteOn);
+  return {
+    to,
+    subject: EMAIL_SETTINGS.subjects.inactive,
+    text: `Hi ${name},\n\nYou haven't used your stock-ex account for nearly three years. To keep only the data we need, we will delete it on ${date}: your email, sign-in details, profile and stats. To keep it, just log in before then:\n${loginUrl}\n\nIf you don't want the account any more, there is nothing to do.`,
+    html: layout(
+      'Your account will be deleted soon',
+      `Hi ${escapeHtml(name)}, you haven’t used your stock-ex account for nearly three years. To keep only the data we need, we will delete it on ${escapeHtml(date)}. To keep it, just log in before then.`,
+      'Log in to keep my account',
+      loginUrl,
+      'If you don’t want the account any more, there is nothing to do.',
     ),
   };
 }

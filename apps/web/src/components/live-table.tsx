@@ -268,6 +268,10 @@ export function LiveTable({
           youId={youId}
           isHost={host?.memberId === you.memberId}
           hostName={host?.name ?? 'the host'}
+          saved={
+            youId !== null &&
+            room.seats.some((m) => m?.memberId === you.memberId && m.kind === 'user')
+          }
           onRematch={(mode) => void rematch(mode)}
           onClose={() => {
             setHidden(overKey);

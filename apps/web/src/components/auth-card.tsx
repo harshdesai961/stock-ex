@@ -74,6 +74,7 @@ export function AuthCard({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [ageConfirmed, setAgeConfirmed] = useState(false);
+  const [policyAccepted, setPolicyAccepted] = useState(false);
   const [captchaToken, setCaptchaToken] = useState('');
   const [errors, setErrors] = useState<Errors>({});
   const [status, setStatus] = useState(notice ?? '');
@@ -100,17 +101,24 @@ export function AuthCard({
   const captchaHeaders = () => ({ headers: { 'x-captcha-response': captchaToken } });
 
   const signUp = async () => {
-    const result = signUpSchema.safeParse({ displayName, email, password, ageConfirmed });
+    const result = signUpSchema.safeParse({
+      displayName,
+      email,
+      password,
+      ageConfirmed,
+      policyAccepted,
+    });
     if (!result.success) {
       setErrors(fieldErrors(result.error));
       return;
     }
-    // ageConfirmed isn't a Better Auth field; our server hook checks it (lib/auth.ts).
+    // ageConfirmed and policyAccepted aren't Better Auth fields; our server hook checks them.
     const body = {
       name: result.data.displayName,
       email: result.data.email,
       password: result.data.password,
       ageConfirmed: true,
+      policyAccepted: true,
       callbackURL: AFTER_LOGIN,
     };
     const { error } = await authClient.signUp.email(body, captchaHeaders());
@@ -211,6 +219,10 @@ export function AuthCard({
     }
     if (mode === 'signup' && !ageConfirmed) {
       setErrors({ ageConfirmed: 'Tick the 18+ box first. Accounts are for adults only.' });
+      return;
+    }
+    if (mode === 'signup' && !policyAccepted) {
+      setErrors({ policyAccepted: 'Please accept the Privacy Policy and Terms to continue.' });
       return;
     }
     setBusy(true);
@@ -470,9 +482,38 @@ export function AuthCard({
                   {errors.ageConfirmed}
                 </p>
               ) : null}
+              {/* A separate box, not bundled with the age check (spec 12.3). */}
+              <label className="mt-3 flex cursor-pointer items-start gap-3 text-sm">
+                <input
+                  type="checkbox"
+                  checked={policyAccepted}
+                  aria-invalid={Boolean(errors.policyAccepted)}
+                  aria-describedby={errors.policyAccepted ? id('policy-error') : undefined}
+                  onChange={(event) => {
+                    setPolicyAccepted(event.target.checked);
+                  }}
+                  className="mt-0.5 h-5 w-5 shrink-0 accent-bull-500"
+                />
+                <span>
+                  I accept the{' '}
+                  <Link href="/privacy" target="_blank" className="underline hover:text-accent-400">
+                    Privacy Policy
+                  </Link>{' '}
+                  and{' '}
+                  <Link href="/terms" target="_blank" className="underline hover:text-accent-400">
+                    Terms of Use
+                  </Link>
+                  .
+                </span>
+              </label>
+              {errors.policyAccepted ? (
+                <p id={id('policy-error')} className="mt-1 text-sm text-bear-400">
+                  {errors.policyAccepted}
+                </p>
+              ) : null}
               <p className="mt-3 text-xs text-ink-300">
                 We store your email, display name, avatar choice, game history and when you
-                confirmed your age. Nothing else.
+                confirmed your age and accepted the policies. Nothing else.
               </p>
             </div>
           ) : null}

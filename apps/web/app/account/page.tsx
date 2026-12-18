@@ -1,10 +1,15 @@
-import { ShieldCheck, TriangleAlert } from 'lucide-react';
+import { hasPassword } from '@stock-ex/db';
+import { avatarOf, POLICY_VERSION } from '@stock-ex/shared';
+import { Download, History, ShieldCheck, TriangleAlert } from 'lucide-react';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { DisplayNameForm, SignOutButtons } from '@/components/account-controls';
+import { DeleteAccountForm, DisplayNameForm, SignOutButtons } from '@/components/account-controls';
+import { AvatarPicker } from '@/components/avatar-picker';
 import { SiteFooter, SiteHeader } from '@/components/site-chrome';
+import { getDb } from '@/lib/db';
 import { getProfile, getSession } from '@/lib/session';
-import { confirmAgeAction } from './actions';
+import { acceptPolicyAction, confirmAgeAction, setAvatarAction } from './actions';
 
 export const metadata: Metadata = {
   title: 'Your account · stock-ex',
@@ -25,8 +30,13 @@ export default async function AccountPage({
     redirect(error ? `/login?${new URLSearchParams({ error }).toString()}` : '/login');
   }
   const { user } = session;
-  const profile = await getProfile(user.id);
+  const [profile, needsPassword] = await Promise.all([
+    getProfile(user.id),
+    hasPassword(getDb(), user.id),
+  ]);
   const ageConfirmedAt = profile?.ageConfirmedAt ?? null;
+  const policyCurrent = profile?.policyVersion === POLICY_VERSION;
+  const avatar = avatarOf(profile?.avatarIcon, profile?.avatarColor);
 
   return (
     <>
@@ -64,6 +74,41 @@ export default async function AccountPage({
           </section>
         )}
 
+        {policyCurrent ? null : (
+          <section aria-labelledby="policy-heading" className="panel panel-accent mt-6 p-5">
+            <h2 id="policy-heading" className="flex items-center gap-2 text-xl text-sand-300">
+              <TriangleAlert className="h-5 w-5 text-accent-400" aria-hidden="true" />
+              {profile?.policyVersion ? 'Our policies changed' : 'Please accept our policies'}
+            </h2>
+            <p className="mt-2 text-sm text-ink-300">
+              Read the{' '}
+              <Link href="/privacy" className="underline hover:text-accent-400">
+                Privacy Policy
+              </Link>{' '}
+              and{' '}
+              <Link href="/terms" className="underline hover:text-accent-400">
+                Terms of Use
+              </Link>{' '}
+              (updated {POLICY_VERSION}). You can still play as a guest without an account.
+            </p>
+            <form action={acceptPolicyAction} className="mt-4 space-y-3">
+              <label className="flex cursor-pointer items-start gap-3 text-sm">
+                <input
+                  type="checkbox"
+                  name="policyAccepted"
+                  value="yes"
+                  required
+                  className="mt-0.5 h-5 w-5 shrink-0 accent-bull-500"
+                />
+                <span>I accept the Privacy Policy and Terms of Use.</span>
+              </label>
+              <button type="submit" className="btn-game btn-primary px-4 py-2">
+                Accept
+              </button>
+            </form>
+          </section>
+        )}
+
         <section aria-labelledby="details-heading" className="panel mt-6 p-5">
           <h2 id="details-heading" className="text-xl text-sand-300">
             Your details
@@ -81,10 +126,39 @@ export default async function AccountPage({
             </dd>
             <dt className="text-ink-300">Age confirmed</dt>
             <dd>{ageConfirmedAt ? DATE.format(ageConfirmedAt) : 'Not yet'}</dd>
+            <dt className="text-ink-300">Policies accepted</dt>
+            <dd>
+              {profile?.policyAcceptedAt
+                ? `${DATE.format(profile.policyAcceptedAt)} (version ${profile.policyVersion ?? '?'})`
+                : 'Not yet'}
+            </dd>
           </dl>
           <div className="mt-5 border-t border-ink-700 pt-5">
             <DisplayNameForm current={user.name} />
           </div>
+        </section>
+
+        <section aria-labelledby="avatar-heading" className="panel mt-6 p-5">
+          <h2 id="avatar-heading" className="text-xl text-sand-300">
+            Avatar
+          </h2>
+          <p className="mt-1 mb-4 text-sm text-ink-300">
+            Shown next to your name on the leaderboards.
+          </p>
+          <AvatarPicker current={avatar} action={setAvatarAction} />
+        </section>
+
+        <section aria-labelledby="games-heading" className="panel mt-6 p-5">
+          <h2 id="games-heading" className="text-xl text-sand-300">
+            Your games
+          </h2>
+          <p className="mt-1 mb-4 text-sm text-ink-300">
+            Every game you finish signed in is saved with its replay.
+          </p>
+          <Link href="/history" className="btn-game btn-ghost px-4 py-2">
+            <History className="h-4 w-4" aria-hidden="true" />
+            Match history and stats
+          </Link>
         </section>
 
         <section aria-labelledby="session-heading" className="panel mt-6 p-5">
@@ -97,9 +171,32 @@ export default async function AccountPage({
           <SignOutButtons />
         </section>
 
-        <p className="mt-6 text-sm text-ink-300">
-          Coming next: download your data, delete your account, stats and match history.
-        </p>
+        <section aria-labelledby="data-heading" className="panel mt-6 p-5">
+          <h2 id="data-heading" className="text-xl text-sand-300">
+            Your data
+          </h2>
+          <p className="mt-1 mb-4 text-sm text-ink-300">
+            One file with everything we hold about you: account, profile, sessions, stats and games.
+            See the{' '}
+            <Link href="/privacy" className="underline hover:text-accent-400">
+              Privacy Policy
+            </Link>{' '}
+            for how long we keep it.
+          </p>
+          <a href="/api/account/export" download className="btn-game btn-ghost px-4 py-2">
+            <Download className="h-4 w-4" aria-hidden="true" />
+            Download my data
+          </a>
+        </section>
+
+        <section aria-labelledby="delete-heading" className="panel mt-6 p-5">
+          <h2 id="delete-heading" className="text-xl text-sand-300">
+            Delete your account
+          </h2>
+          <div className="mt-3">
+            <DeleteAccountForm needsPassword={needsPassword} />
+          </div>
+        </section>
       </main>
       <SiteFooter />
     </>

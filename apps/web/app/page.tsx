@@ -18,6 +18,7 @@ import { BoardPath, GameToken } from '@/components/board-art';
 import { CallTheMarket } from '@/components/call-the-market';
 import { LiveBoard } from '@/components/live-board';
 import { MarketProvider } from '@/components/market-context';
+import { SignedInCards } from '@/components/home-cards';
 import { SlideText } from '@/components/motion';
 import { RoomPanel } from '@/components/room-panel';
 import { SiteFooter, SiteHeader } from '@/components/site-chrome';
@@ -183,6 +184,8 @@ export default async function HomePage() {
             </div>
           </div>
         </section>
+
+        <SignedInCards />
 
         <section id="practice" className="mx-auto max-w-4xl px-4 py-12">
           <Kicker>Mini-game · Level 1</Kicker>
