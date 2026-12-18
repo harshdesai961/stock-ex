@@ -3,7 +3,7 @@
 The shared picture of where stock-ex stands: every milestone from `docs/PROJECT_SPEC.md` §16, what
 is built, how, with what, and where to find it.
 
-**Last updated:** 2026-12-18, the rest of M4 built on `feat/m4`.
+**Last updated:** 2026-12-18, the rest of M4 in review as #64.
 
 **Keeping it current (both developers):** every pull request that finishes or starts a piece of a
 milestone updates this file in the same PR:
@@ -23,7 +23,7 @@ milestone updates this file in the same PR:
 | M1 Engine, bots, simulator | ✅ Done | Engine, projection, replay, bots and simulator merged; done-when met | #33–#37, #39, #40 |
 | M2 Game server | ✅ Done | Rooms, chat, game start, moves, timers, bots, presence, game over and rematch; done-when met (integration, leak, authorization and concurrency tests) | #15, #17, #19, #23, #42–#47, #52 |
 | M3 Playable web app + staging | 🟡 Nearly done | Mode select, lobby, live table, dialogs, game over and the Playwright tests merged; staging is parked until the game is more polished (decided 2026-12-17) | #5, #20, #31, #53–#55 |
-| M4 Accounts, privacy, persistence | 🟡 Built, in review | Sign-in, Google, 18+, Turnstile, email verification (#10, #12); saved games, history, replay viewer, stats, leaderboards, export, delete, inactive accounts and legal pages built on `feat/m4`; done-when tests pass locally | #10, #12, #58, `feat/m4` |
+| M4 Accounts, privacy, persistence | 🟡 Built, in review | Sign-in, Google, 18+, Turnstile, email verification (#10, #12); saved games, history, replay viewer, stats, leaderboards, export, delete, inactive accounts and legal pages in #64; done-when tests pass locally | #10, #12, #58, #64 |
 | M5 Polish | ⏳ Head start | Theme, lobby themes, sounds and How to Play exist from earlier PRs | #5, #10, #31 |
 | M6 AI | 🟡 Built and merged | AI bot, headlines, rules assistant, coach graph and evals, all with fallbacks and a fake model; live numbers and coach storage (with M4) left | #38, #59 |
 | M7 Ship | ⏳ Not started | n/a | n/a |
@@ -87,7 +87,7 @@ milestone updates this file in the same PR:
     a key and record the numbers in `docs/LEARNING.md`. The coach's "Review my game" button and
     stored reviews come with M4 match history.
 
-15. **The rest of M4, on `feat/m4`** (`docs/PERSISTENCE_PLAN.md` steps 2 to 9, in one
+15. **The rest of M4, #64 (in review)** (`docs/PERSISTENCE_PLAN.md` steps 2 to 9, in one
     branch):
     - finished games with an account seat saved by a `persist` job, replay-checked first;
       append-only `game_events`; `user_stats`;
@@ -107,7 +107,7 @@ milestone updates this file in the same PR:
 
 | What | Where | State |
 |---|---|---|
-| The rest of M4 | `feat/m4` | Not pushed yet |
+| #64 The rest of M4 | `feat/m4` | In review |
 
 ---
 
@@ -244,14 +244,14 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 | 18+ confirmation | ✅ | Server-side hook, timestamp stored | `packages/shared/src/auth.ts`, `src/lib/auth.ts` | #10 |
 | Turnstile | ✅ | On sign-up and reset requests, verified server-side | `src/components/auth-card.tsx`, `src/lib/auth.ts` | #10 |
 | Email verification and password reset | ✅ | No session before verification; sessions revoked on reset | `src/lib/email/`, `app/reset-password/` | #10 |
-| Profiles and account page | ✅ | Display name, sign out everywhere; avatar picker from a fixed set (M4) | `packages/db/src/profiles.ts`, `app/account/`, `src/components/avatar-picker.tsx` | #10, `feat/m4` |
+| Profiles and account page | ✅ | Display name, sign out everywhere; avatar picker from a fixed set (M4) | `packages/db/src/profiles.ts`, `app/account/`, `src/components/avatar-picker.tsx` | #10, #64 |
 | M4 plan (the rest of M4) | ✅ | Decisions P1 to P14 | `docs/PERSISTENCE_PLAN.md` | #58 |
-| Games and events tables | ✅ | `games`, `game_players`, `game_events` (append-only: UPDATE and DELETE revoked from the app role), `user_stats`; migration 0002 | `packages/db/src/schema/games.ts`, `stats.ts`, `src/games.ts` | `feat/m4` |
-| Saving finished games | ✅ | Game Over writes a record to Redis, a BullMQ `persist` job replays it with the engine and saves it in one idempotent transaction; recovered on restart | `apps/server/src/history/` | `feat/m4` |
-| Match history, replay viewer, stats, leaderboards | ✅ | Server components read Postgres by account; the replay runs the engine in the browser with the live table's mapper; leaderboards in Redis sorted sets (all-time, weekly from Monday IST), served by the game server | `app/history/`, `app/leaderboards/`, `src/lib/replay.ts`, `src/components/replay-viewer.tsx`, `apps/server/src/history/leaderboard.*` | `feat/m4` |
-| Data export and account deletion | ✅ | `GET /api/account/export` (3 an hour, JSON download); Better Auth delete-user with an emailed link, `deleteAccount` in one transaction | `app/api/account/export/`, `packages/db/src/accounts.ts`, `src/lib/auth.ts` | `feat/m4` |
-| Inactive-account job (3 years) | ✅ | Nightly BullMQ job (03:00 IST): notice by email, deletion 30 days later unless the person comes back; also rebuilds the leaderboards | `apps/server/src/history/maintenance.service.ts`, `packages/mail/` | `feat/m4` |
-| Privacy Policy, Terms, Community Guidelines, grievance contact | 🟡 | Plain-language drafts, marked as needing legal review; separate policy box at sign-up; `GRIEVANCE_EMAIL` required in production | `app/privacy/`, `app/terms/`, `app/community-guidelines/`, `app/grievance/` | `feat/m4` |
+| Games and events tables | ✅ | `games`, `game_players`, `game_events` (append-only: UPDATE and DELETE revoked from the app role), `user_stats`; migration 0002 | `packages/db/src/schema/games.ts`, `stats.ts`, `src/games.ts` | #64 |
+| Saving finished games | ✅ | Game Over writes a record to Redis, a BullMQ `persist` job replays it with the engine and saves it in one idempotent transaction; recovered on restart | `apps/server/src/history/` | #64 |
+| Match history, replay viewer, stats, leaderboards | ✅ | Server components read Postgres by account; the replay runs the engine in the browser with the live table's mapper; leaderboards in Redis sorted sets (all-time, weekly from Monday IST), served by the game server | `app/history/`, `app/leaderboards/`, `src/lib/replay.ts`, `src/components/replay-viewer.tsx`, `apps/server/src/history/leaderboard.*` | #64 |
+| Data export and account deletion | ✅ | `GET /api/account/export` (3 an hour, JSON download); Better Auth delete-user with an emailed link, `deleteAccount` in one transaction | `app/api/account/export/`, `packages/db/src/accounts.ts`, `src/lib/auth.ts` | #64 |
+| Inactive-account job (3 years) | ✅ | Nightly BullMQ job (03:00 IST): notice by email, deletion 30 days later unless the person comes back; also rebuilds the leaderboards | `apps/server/src/history/maintenance.service.ts`, `packages/mail/` | #64 |
+| Privacy Policy, Terms, Community Guidelines, grievance contact | 🟡 | Plain-language drafts, marked as needing legal review; separate policy box at sign-up; `GRIEVANCE_EMAIL` required in production | `app/privacy/`, `app/terms/`, `app/community-guidelines/`, `app/grievance/` | #64 |
 
 ---
 
@@ -359,4 +359,4 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 | 2026-12-14 | #55 merged. M4 plan added: saving games, history, replays, stats, leaderboards, export, delete, inactive accounts, legal pages (P1 to P14) | #58 |
 | 2026-12-16 | #56 and #58 merged. M6: AI worker, AI bot, headlines, rules assistant, coach graph, evals; pgvector image | #59 |
 | 2026-12-17 | #59 merged (M6). CI back to green: vite override for a critical advisory (#61) and a race in the nickname dice (#62). Staging parked behind `STAGING_ENABLED` | #63 |
-| 2026-12-18 | #63 merged. The rest of M4: saved games, history, replay viewer, stats, leaderboards, export, delete, inactive-account job, legal pages, `packages/mail` | `feat/m4` |
+| 2026-12-18 | #63 merged. The rest of M4: saved games, history, replay viewer, stats, leaderboards, export, delete, inactive-account job, legal pages, `packages/mail` | #64 |
