@@ -108,7 +108,7 @@ milestone updates this file in the same PR:
 
 | What | Where | State |
 |---|---|---|
-| Tracker update: M3 done | `docs/m3-staging-done` | In review |
+| #69 Tracker update: M3 done | `docs/m3-staging-done` | In review |
 
 ---
 
@@ -380,4 +380,4 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 | 2026-12-18 | #63 merged. The rest of M4: saved games, history, replay viewer, stats, leaderboards, export, delete, inactive-account job, legal pages, `packages/mail` | #64 |
 | 2026-12-21 | #64 merged: M4 built and green in CI. Left: a signed-in export test, legal review, grievance mailbox, production email settings | #67 |
 | 2026-12-21 | Staging set up on Railway's free plan (Postgres with pgvector on the one volume, Redis without a volume); game server live. Setup steps corrected from the first deploy; the workflow now builds every package the web app needs | #68 |
-| 2026-12-22 | #68 merged: staging live with automatic deploys (`STAGING_ENABLED=true`). Both developers finished a game on staging: **M3 done** | this PR |
+| 2026-12-22 | #68 merged: staging live with automatic deploys (`STAGING_ENABLED=true`). Both developers finished a game on staging: **M3 done** | #69 |
