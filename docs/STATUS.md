@@ -109,7 +109,7 @@ milestone updates this file in the same PR:
 
 | What | Where | State |
 |---|---|---|
-| Tracker update after #64 | `docs/status-after-m4` | Not opened yet |
+| #67 Tracker update after #64 | `docs/status-after-m4` | In review |
 
 ---
 
@@ -376,4 +376,4 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 | 2026-12-16 | #56 and #58 merged. M6: AI worker, AI bot, headlines, rules assistant, coach graph, evals; pgvector image | #59 |
 | 2026-12-17 | #59 merged (M6). CI back to green: vite override for a critical advisory (#61) and a race in the nickname dice (#62). Staging parked behind `STAGING_ENABLED` | #63 |
 | 2026-12-18 | #63 merged. The rest of M4: saved games, history, replay viewer, stats, leaderboards, export, delete, inactive-account job, legal pages, `packages/mail` | #64 |
-| 2026-12-21 | #64 merged: M4 built and green in CI. Left: a signed-in export test, legal review, grievance mailbox, production email settings | `docs/status-after-m4` |
+| 2026-12-21 | #64 merged: M4 built and green in CI. Left: a signed-in export test, legal review, grievance mailbox, production email settings | #67 |
