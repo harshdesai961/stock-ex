@@ -37,6 +37,7 @@ export const signUpSchema = z.object({
   email: emailSchema,
   password: passwordSchema,
   ageConfirmed: z.literal(true, 'You must be 18 or older to create an account.'),
+  policyAccepted: z.literal(true, 'Please accept the Privacy Policy and Terms to continue.'),
 });
 
 export type SignInInput = z.infer<typeof signInSchema>;
@@ -72,6 +73,8 @@ export const signUpRequestSchema = z.looseObject({
   email: emailSchema,
   password: passwordSchema,
   ageConfirmed: z.literal(true, 'You must be 18 or older to create an account.'),
+  /** A separate, unbundled box from the 18+ one (spec 12.3, PERSISTENCE_PLAN P14). */
+  policyAccepted: z.literal(true, 'Please accept the Privacy Policy and Terms to continue.'),
 });
 
 export const forgotPasswordSchema = z.object({ email: emailSchema });

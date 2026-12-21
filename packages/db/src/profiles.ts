@@ -27,6 +27,10 @@ export async function confirmAge(db: Db, userId: string, at: Date = new Date()) 
     });
 }
 
+/** Any sign-in, session refresh or saved game: activity resets the inactivity notice (P13). */
 export async function touchProfile(db: Db, userId: string, at: Date = new Date()) {
-  await db.update(profiles).set({ lastActiveAt: at }).where(eq(profiles.userId, userId));
+  await db
+    .update(profiles)
+    .set({ lastActiveAt: at, inactivityNoticeAt: null })
+    .where(eq(profiles.userId, userId));
 }

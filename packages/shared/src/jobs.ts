@@ -32,5 +32,9 @@ export const gameJobSchema = z.discriminatedUnion('kind', [
       since: z.number().int(),
     })
     .strict(),
+  /** Write a finished game from `stockex:finished:<gameId>` to Postgres (PERSISTENCE_PLAN P5). */
+  z.object({ kind: z.literal('persist'), gameId: z.uuid() }).strict(),
+  /** The daily account clean-up: inactivity notices and deletions, stray games (P13). */
+  z.object({ kind: z.literal('maintenance') }).strict(),
 ]);
 export type GameJob = z.infer<typeof gameJobSchema>;

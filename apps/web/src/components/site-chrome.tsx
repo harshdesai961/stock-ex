@@ -33,6 +33,14 @@ export async function SiteHeader() {
           <Link href="/how-to-play" className="hover:text-accent-400">
             Manual
           </Link>
+          <Link href="/leaderboards" className="hidden hover:text-accent-400 sm:inline">
+            Leaderboards
+          </Link>
+          {name ? (
+            <Link href="/history" className="hidden hover:text-accent-400 sm:inline">
+              History
+            </Link>
+          ) : null}
           {name ? (
             <Link href="/account" className="btn-game btn-ghost max-w-40 px-3 py-1.5 text-sm">
               <UserRound className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -58,7 +66,7 @@ export function SiteFooter() {
   const years = year > FIRST_YEAR ? `${FIRST_YEAR}–${year}` : String(FIRST_YEAR);
   return (
     <footer className="border-t-2 border-ink-100/15 bg-ink-950/40 px-4 pt-10 pb-8 text-sm text-ink-300">
-      <div className="mx-auto grid max-w-6xl gap-8 sm:grid-cols-[1.4fr_1fr_1fr]">
+      <div className="mx-auto grid max-w-6xl gap-8 sm:grid-cols-[1.4fr_1fr_1fr_1fr]">
         <div>
           <Link href="/" className="flex items-center gap-2">
             <LogoMark />
@@ -83,8 +91,38 @@ export function SiteFooter() {
               </Link>
             </li>
             <li>
+              <Link href="/leaderboards" className="hover:text-accent-400">
+                Leaderboards
+              </Link>
+            </li>
+            <li>
               <Link href="/login" className="hover:text-accent-400">
                 Log in
+              </Link>
+            </li>
+          </ul>
+        </nav>
+        <nav aria-label="Legal">
+          <p className="label uppercase">Legal</p>
+          <ul className="mt-2 space-y-1">
+            <li>
+              <Link href="/privacy" className="hover:text-accent-400">
+                Privacy Policy
+              </Link>
+            </li>
+            <li>
+              <Link href="/terms" className="hover:text-accent-400">
+                Terms of Use
+              </Link>
+            </li>
+            <li>
+              <Link href="/community-guidelines" className="hover:text-accent-400">
+                Community guidelines
+              </Link>
+            </li>
+            <li>
+              <Link href="/grievance" className="hover:text-accent-400">
+                Grievances and contact
               </Link>
             </li>
           </ul>

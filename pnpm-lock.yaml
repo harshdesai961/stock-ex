@@ -276,6 +276,9 @@ importers:
       '@stock-ex/engine':
         specifier: workspace:*
         version: link:../../packages/engine
+      '@stock-ex/mail':
+        specifier: workspace:*
+        version: link:../../packages/mail
       '@stock-ex/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -352,6 +355,9 @@ importers:
       '@stock-ex/engine':
         specifier: workspace:*
         version: link:../../packages/engine
+      '@stock-ex/mail':
+        specifier: workspace:*
+        version: link:../../packages/mail
       '@stock-ex/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -364,9 +370,6 @@ importers:
       next:
         specifier: 16.5.0
         version: 16.5.0(@babel/core@7.29.7)(@playwright/test@1.65.2)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      nodemailer:
-        specifier: 10.6.4
-        version: 10.6.4
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -398,9 +401,6 @@ importers:
       '@types/node':
         specifier: 24.19.2
         version: 24.19.2
-      '@types/nodemailer':
-        specifier: 8.0.2
-        version: 8.0.2
       '@types/react':
         specifier: 19.3.3
         version: 19.3.3
@@ -498,6 +498,34 @@ importers:
       tsx:
         specifier: 4.23.15
         version: 4.23.15
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@24.19.2)(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/mail:
+    dependencies:
+      '@stock-ex/shared':
+        specifier: workspace:*
+        version: link:../shared
+      nodemailer:
+        specifier: 10.6.4
+        version: 10.6.4
+    devDependencies:
+      '@stock-ex/config':
+        specifier: workspace:*
+        version: link:../config
+      '@types/node':
+        specifier: 24.19.2
+        version: 24.19.2
+      '@types/nodemailer':
+        specifier: 8.0.2
+        version: 8.0.2
+      eslint:
+        specifier: 10.16.0
+        version: 10.16.0(jiti@2.7.0)
       typescript:
         specifier: 6.0.3
         version: 6.0.3

@@ -1,4 +1,33 @@
+export {
+  accountsDueDeletion,
+  accountsDueNotice,
+  acceptPolicy,
+  consumeRateLimit,
+  hasPassword,
+  deleteAccount,
+  deleteGamesWithoutAccounts,
+  exportAccount,
+  markNoticeSent,
+  setAvatar,
+  type AccountExport,
+  type InactiveAccount,
+} from './accounts.js';
 export { createDb, type Db, type DbOptions } from './client.js';
+export {
+  allTimeWins,
+  getGameForUser,
+  getGameLog,
+  getUserStats,
+  listGamesForUser,
+  publicProfiles,
+  saveFinishedGame,
+  winsSince,
+  type GameSummary,
+  type SavedGame,
+  type SaveResult,
+  type SeatSummary,
+  type UserStats,
+} from './games.js';
 export { confirmAge, createProfile, getProfile, touchProfile, type Profile } from './profiles.js';
 export {
   deleteRuleChunksExcept,

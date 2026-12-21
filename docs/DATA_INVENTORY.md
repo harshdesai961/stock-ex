@@ -3,7 +3,7 @@
 Every piece of personal data we hold: purpose, where it lives, who processes it, and how long we keep it.
 Required by the DPDP Act 2023 / DPDP Rules 2025 and good GDPR practice. **Update this file in the same PR that adds a field.**
 
-**Version:** M0 (2026-10-26). No personal data is stored yet.
+**Version:** M4 (2026-12-18): saved games, stats, leaderboards, avatars, policy acceptance and the inactive-account job.
 
 ## Guests (from M2)
 
@@ -31,9 +31,17 @@ Guests provide no email, phone, birth date, location or contacts.
 | Verification and reset tokens | Confirm email ownership; reset a password | Postgres `verifications` (reset) or signed into the link (verification) | Hosting DB provider; the SMTP provider carries the link | 24 hours (verification), 1 hour (reset); one use |
 | Rate-limit counters (key = IP + route) | Slow down password guessing and email spam | Postgres `rate_limits` | Hosting DB provider | Overwritten each window |
 | Last active time | Inactive-account deletion after 3 years (spec 12.3) | Postgres `profiles.last_active_at` | Hosting DB provider | Until deletion |
-| Display name, avatar choice | Shown in games and leaderboards | Postgres | Hosting DB provider | Until deletion (game history anonymised) |
+| Display name | Shown in games and leaderboards | Postgres `users.name` | Hosting DB provider | Until deletion (game history anonymised) |
+| Avatar choice (one of 8 icons × 6 colours) | Shown on leaderboards | Postgres `profiles.avatar_icon`, `avatar_color` | Hosting DB provider | Until deletion |
 | Age confirmation timestamp | Proof of 18+ confirmation | Postgres `profiles.age_confirmed_at` | Hosting DB provider | Until deletion |
-| Game history, stats | Match history, leaderboards, replays | Postgres | Hosting DB provider | Until deletion; then anonymised |
+| Policy acceptance (version and time) | Proof the person accepted the Privacy Policy and Terms (P14) | Postgres `profiles.policy_version`, `policy_accepted_at` | Hosting DB provider | Until deletion |
+| Inactivity notice time | The inactive-account job: deletion 30 days after the notice unless the person comes back (P13) | Postgres `profiles.inactivity_notice_at` | Hosting DB provider; the SMTP provider carries the notice | Cleared at the next sign-in; until deletion |
+| Delete-account link token | Confirm "Delete my account" (P11) | Postgres `verifications` | Hosting DB provider; the SMTP provider carries the link | 1 hour; one use |
+| Export rate-limit counter (key = `export:` + account id; a count and a time) | At most 3 downloads an hour | Postgres `rate_limits` | Hosting DB provider | Overwritten each window |
+| Saved games: seat, account id, final cash, net worth and placement; the game's settings, seed and move log (guests as "Guest N", never their nickname) | Match history, replays, stats | Postgres `games`, `game_players`, `game_events` | Hosting DB provider | While at least one seat links to an account (P2): deleting an account unlinks its seats, and games left with no account are deleted |
+| Stats (games, wins, placement sum, best net worth) | The stats on `/history` | Postgres `user_stats` | Hosting DB provider | Until deletion |
+| Finished-game record (account ids, guest labels, results, move log) | Hand the game from the game server to the `persist` job | Redis `stockex:finished:<gameId>` | Hosting Redis provider | Deleted once saved; at most 7 days |
+| Leaderboard wins (account id → wins) | All-time and weekly leaderboards (P3) | Redis `stockex:lb:wins:all`, `stockex:lb:wins:week:<date>` | Hosting Redis provider | Rebuilt nightly from Postgres, so deleted accounts drop off; weekly boards expire after 15 days |
 
 ## AI features (from M6, only when `FEATURE_AI=true`)
 

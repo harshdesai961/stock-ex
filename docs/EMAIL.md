@@ -1,12 +1,15 @@
 # Email setup (verification and password reset)
 
-stock-ex sends three kinds of email, all from the web app over SMTP:
+stock-ex sends five kinds of email over SMTP. The web app sends the first four; the game server's
+nightly maintenance job sends the last, so **both** need the SMTP variables.
 
 | Email | When | Link works for |
 |---|---|---|
 | Confirm your email | After sign-up, and again if someone logs in before confirming | 24 hours |
 | Reset your password | After "Forgot your password?" | 1 hour, one use |
 | Someone tried to sign up with your email | Sign-up with an address that already has an account | (links to /login) |
+| Confirm deleting your account | After "Delete my account" on the account page | 1 hour, one use, in a signed-in browser |
+| Your account will be deleted | 3 years without signing in or playing; deletion 30 days later unless you sign in | (links to /login; no token) |
 
 ## Where the settings live
 
@@ -15,8 +18,9 @@ stock-ex sends three kinds of email, all from the web app over SMTP:
 | SMTP login (host, port, user, password, From) | the root `.env`, section "Email" | **No**, never |
 | Variable names and safe defaults | `.env.example` | Yes |
 | Validation of those values | `packages/shared/src/env/schema.ts` | Yes |
-| Wording, subjects, link lifetimes, how the values become an SMTP connection | `apps/web/src/lib/email/config.ts` | Yes |
-| The email designs (text and HTML) | `apps/web/src/lib/email/templates.ts` | Yes |
+| Wording, subjects, link lifetimes, how the values become an SMTP connection | `packages/mail/src/config.ts` | Yes |
+| The email designs (text and HTML) | `packages/mail/src/templates.ts` | Yes |
+| Sending, and the development fallback below | `packages/mail/src/mailer.ts` | Yes |
 
 If your `.env` was made before these settings existed, run `pnpm bootstrap`. It appends the new `SMTP_*` and `EMAIL_FROM` keys (with a backup first) and never prints a value. Then open `.env` in your editor and fill them in.
 
@@ -108,7 +112,7 @@ EMAIL_FROM="stock-ex <no-reply@stock-ex.test>"
 ## Before going live
 
 - Send from your own domain, with SPF and DKIM set up as your provider explains. Without them, Gmail and Outlook will spam-folder you.
-- Put the same six variables in the hosting platform's environment settings (Vercel → Project → Settings → Environment Variables). The `.env` file isn't deployed.
+- Put the same six variables in the hosting platform's environment settings for **both** the web app (Vercel → Project → Settings → Environment Variables) and the game server (Railway → the service → Variables). The `.env` file isn't deployed.
 - Make sure `WEB_URL` is the public `https://` address. Every link in every email is built from it.
 
 ## Troubleshooting

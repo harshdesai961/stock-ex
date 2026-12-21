@@ -78,6 +78,49 @@ Better Auth brings `kysely`, an optional peer of drizzle-orm, so pnpm made a sec
 Turnstile's script is added by a trusted script, which `'strict-dynamic'` allows, so the only CSP change is `frame-src https://challenges.cloudflare.com` for its iframe. Turnstile also checks the device clock: a PC whose clock is hours off sees "Incorrect device time".
 → `apps/web/proxy.ts`
 
+## Milestone 4 (the rest): saved games, history and privacy rights
+
+### Save after the game, not during it
+The last move of a game shouldn't wait for a database. At Game Over the game server writes a
+record to Redis under its own key and queues a `persist` job. The job saves it into Postgres and
+retries if the database is down. A key of its own means a rematch can't overwrite it, and a
+restart finds it again.
+→ `apps/server/src/history/history.service.ts`
+
+### Check a record by playing it again
+The engine is deterministic, so the seed plus the move log is the whole game. Before saving, the
+job replays the log and compares the final cash, net worth and placements with the record. A
+record that doesn't match (corrupted, or edited by hand) is refused. The same property powers
+the replay viewer: the browser rebuilds every step with the real engine and draws it with the
+live table's own mapper.
+→ `apps/server/src/history/finished.ts`, `apps/web/src/lib/replay.ts`
+
+### Saving twice should change nothing
+A queue may run a job twice. The game row is inserted with "on conflict do nothing". Only when
+that insert actually happened do the seats, the move log and the stats get written, all in the
+same transaction. A second run finds the game already there and stops, so a win is never counted
+twice.
+→ `packages/db/src/games.ts`
+
+### Append-only, enforced by the database
+The move log is a record of what happened, so the app role may add rows but never change or
+delete them: the migration revokes UPDATE, DELETE and TRUNCATE. Deleting a whole game still
+removes its log, because `ON DELETE CASCADE` runs with the table owner's rights, not the app's.
+→ `packages/db/migrations/0002_games_and_stats.sql`, `packages/db/scripts/ensure-roles.ts`
+
+### Deleting an account without breaking other people's history
+One transaction deletes the user row. The cascade removes sessions, sign-in methods, profile and
+stats; `ON DELETE SET NULL` unlinks their seats in saved games. The transaction then deletes the
+games no account is linked to any more. Other players keep the game, and the seat shows as
+"Deleted player".
+→ `packages/db/src/accounts.ts` (`deleteAccount`)
+
+### Leaderboards that heal themselves
+Redis sorted sets answer "top 50 by wins" instantly, but they are a cache: names and avatars are
+read from Postgres at request time, and a nightly job rebuilds every board from the saved games.
+A board that goes missing is rebuilt on the next request.
+→ `apps/server/src/history/leaderboard.service.ts`
+
 ## Milestone 1: the game engine, bots and simulator
 
 ### A pure, deterministic engine

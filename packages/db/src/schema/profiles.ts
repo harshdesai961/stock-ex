@@ -14,4 +14,12 @@ export const profiles = pgTable('profiles', {
   ageConfirmedAt: timestamp('age_confirmed_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   lastActiveAt: timestamp('last_active_at', { withTimezone: true }).notNull().defaultNow(),
+  /** From the fixed set in @stock-ex/shared (spec 8); null means the default avatar. */
+  avatarIcon: text('avatar_icon'),
+  avatarColor: text('avatar_color'),
+  /** The Privacy Policy and Terms version the person accepted, and when (PERSISTENCE_PLAN P14). */
+  policyVersion: text('policy_version'),
+  policyAcceptedAt: timestamp('policy_accepted_at', { withTimezone: true }),
+  /** When the "inactive for nearly 3 years" email went out; cleared by any activity (P13). */
+  inactivityNoticeAt: timestamp('inactivity_notice_at', { withTimezone: true }),
 });
