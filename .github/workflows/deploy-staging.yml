@@ -54,7 +54,10 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm turbo run build --filter=@stock-ex/db...
+      # The packages the migrations and the web app use. `next build` (inside `vercel build`)
+      # reads each workspace package from its built dist/, so all of them must exist first;
+      # `web^...` means web's dependencies, not web itself.
+      - run: pnpm turbo run build --filter=@stock-ex/db... --filter=@stock-ex/web^...
 
       - name: Migrate the staging database
         env:

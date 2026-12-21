@@ -80,6 +80,8 @@ describe('projectEvents', () => {
 });
 
 describe('no leaks (random legal play)', () => {
+  // Plays 25 random games of 2–6 players and projects every state for every viewer, so the
+  // run time depends on the seeds fast-check draws; on CI runners it can pass the default 5 s.
   it('never shows hidden cards, the generator state or an early seed', () => {
     fc.assert(
       fc.property(
@@ -111,5 +113,5 @@ describe('no leaks (random legal play)', () => {
       ),
       { numRuns: 25 },
     );
-  });
+  }, 30_000);
 });
