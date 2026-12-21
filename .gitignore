@@ -32,3 +32,6 @@ next-env.d.ts
 
 # Emails saved by the dev mailer when SMTP is not configured (apps/web/src/lib/email/mailer.ts)
 .dev-mail/
+
+# Vercel CLI link files (project and team ids); staging deploys read them from GitHub secrets
+.vercel/

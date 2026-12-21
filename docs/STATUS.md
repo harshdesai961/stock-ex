@@ -3,7 +3,8 @@
 The shared picture of where stock-ex stands: every milestone from `docs/PROJECT_SPEC.md` §16, what
 is built, how, with what, and where to find it.
 
-**Last updated:** 2026-12-21, the rest of M4 merged as #64; a signed-in export test and the
+**Last updated:** 2026-12-21, staging deployed: the game server is live on Railway; the web app
+needs the workflow fix in this PR. The rest of M4 merged as #64; a signed-in export test and the
 legal review are left.
 
 **Keeping it current (both developers):** every pull request that finishes or starts a piece of a
@@ -23,7 +24,7 @@ milestone updates this file in the same PR:
 | M0 Secure scaffold | ✅ Done | All items except the branch ruleset (owner action) | initial commit, #13 |
 | M1 Engine, bots, simulator | ✅ Done | Engine, projection, replay, bots and simulator merged; done-when met | #33–#37, #39, #40 |
 | M2 Game server | ✅ Done | Rooms, chat, game start, moves, timers, bots, presence, game over and rematch; done-when met (integration, leak, authorization and concurrency tests) | #15, #17, #19, #23, #42–#47, #52 |
-| M3 Playable web app + staging | 🟡 Nearly done | Mode select, lobby, live table, dialogs, game over and the Playwright tests merged; staging is parked until the game is more polished (decided 2026-12-17) | #5, #20, #31, #53–#55 |
+| M3 Playable web app + staging | 🟡 Nearly done | Mode select, lobby, live table, dialogs, game over and the Playwright tests merged; staging on Vercel Hobby and Railway's free plan: game server live, web app waiting on the deploy fix (2026-12-21) | #5, #20, #31, #53–#55 |
 | M4 Accounts, privacy, persistence | 🟡 Built and merged | Sign-in, Google, 18+, Turnstile, email verification (#10, #12); saved games, history, replay viewer, stats, leaderboards, export, delete, inactive accounts and legal pages (#64); green in CI; left: a signed-in export test and the legal review | #10, #12, #58, #64 |
 | M5 Polish | ⏳ Head start | Theme, lobby themes, sounds and How to Play exist from earlier PRs | #5, #10, #31 |
 | M6 AI | 🟡 Built and merged | AI bot, headlines, rules assistant, coach graph and evals, all with fallbacks and a fake model; live numbers and coach storage (with M4) left | #38, #59 |
@@ -60,12 +61,11 @@ milestone updates this file in the same PR:
     - the mode select with bot games;
     - the fast test clock and the Playwright multiplayer and bot tests;
     - the staging deploy workflow and `docs/DEPLOYMENT.md`.
-11. **Staging parked (decided 2026-12-17)** until the game is more polished; at the latest
-    before M4 accounts go live, since Google sign-in and email links need real addresses. Until
-    then the deploy workflow is skipped unless the repository variable `STAGING_ENABLED` is
-    `true`. Setting it up later (`docs/DEPLOYMENT.md`, needs Railway and Vercel accounts) and
-    finishing a game there is the last M3 done-when item. Check that staging's Postgres has
-    `pgvector` first (M6 migration).
+11. **Staging (2026-12-21)** on Vercel Hobby and Railway's **free plan**, moving to Railway Hobby
+    ($5/month) once the game is more polished. The game server is live; the web app deploys once
+    this branch's workflow fix is on `main`. `docs/DEPLOYMENT.md` has the steps. Then the
+    repository variable `STAGING_ENABLED=true` turns on automatic deploys, and both developers
+    finish a game there: the last M3 done-when item.
 12. **M4 plan merged, #58** (`docs/PERSISTENCE_PLAN.md`). Decisions P1 to P4 were
     confirmed on 2026-12-14:
     - a game is saved only if an account holder played; guests are stored as "Guest 3", never
@@ -110,6 +110,7 @@ milestone updates this file in the same PR:
 | What | Where | State |
 |---|---|---|
 | #67 Tracker update after #64 | `docs/status-after-m4` | In review |
+| Staging on Railway's free plan: setup steps and deploy fix | `docs/staging-railway-free` | In progress |
 
 ---
 
@@ -225,7 +226,7 @@ table draws a `TableView` that `toTableView` maps from the server's `game:state`
 | Wire the table to real games | ✅ | `/room/[code]` shows the lobby or the table (W8); one move at a time with a random `actionId`, resent unchanged after a reconnect; the table clock from the game's `startedAt` | `src/components/live-table.tsx`, `src/lib/move-sender.ts` | #55 |
 | Guest play vs bots end to end | ✅ | Start Game: private room, bots, Open the Market, straight to the table (W3, W6) | `src/components/mode-select.tsx`, `apps/web/e2e/bots.spec.ts` | #55 |
 | Playwright multiplayer test | ✅ | Two browsers: create and join by code, host settings and a bot, both see their own cards, a buy and a pass through the UI, a refresh mid-game, Game Over with rematch for the host only, back to the lobby; axe on lobby and table. Playwright starts the game server with `GAME_CLOCK=fast` (W9); CI's e2e job now has Postgres and Redis | `apps/web/e2e/multiplayer.spec.ts`, `playwright.config.ts` | #55 |
-| Staging deployment from `main` | 🟡 | Workflow and steps ready: after CI passes on `main`, migrate, deploy the server to Railway and the web app to Vercel, check health (W1, W2, W10, ADR-0013). Parked 2026-12-17: automatic deploys wait for the repository variable `STAGING_ENABLED=true`. Needs the one-time account setup, then a game between the developers | `.github/workflows/deploy-staging.yml`, `docs/DEPLOYMENT.md` | #55 |
+| Staging deployment from `main` | 🟡 | Workflow and steps ready: after CI passes on `main`, migrate, deploy the server to Railway and the web app to Vercel, check health (W1, W2, W10, ADR-0013). Steps rewritten for Railway's free plan (2026-12-17); automatic deploys wait for the repository variable `STAGING_ENABLED=true`. Needs the one-time account setup, then a game between the developers | `.github/workflows/deploy-staging.yml`, `docs/DEPLOYMENT.md` | #55 |
 
 ---
 
@@ -377,3 +378,4 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 | 2026-12-17 | #59 merged (M6). CI back to green: vite override for a critical advisory (#61) and a race in the nickname dice (#62). Staging parked behind `STAGING_ENABLED` | #63 |
 | 2026-12-18 | #63 merged. The rest of M4: saved games, history, replay viewer, stats, leaderboards, export, delete, inactive-account job, legal pages, `packages/mail` | #64 |
 | 2026-12-21 | #64 merged: M4 built and green in CI. Left: a signed-in export test, legal review, grievance mailbox, production email settings | #67 |
+| 2026-12-21 | Staging set up on Railway's free plan (Postgres with pgvector on the one volume, Redis without a volume); game server live. Setup steps corrected from the first deploy; the workflow now builds every package the web app needs | this PR |
