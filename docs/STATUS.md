@@ -3,7 +3,8 @@
 The shared picture of where stock-ex stands: every milestone from `docs/PROJECT_SPEC.md` §16, what
 is built, how, with what, and where to find it.
 
-**Last updated:** 2026-12-18, the rest of M4 in review as #64.
+**Last updated:** 2026-12-21, the rest of M4 merged as #64; a signed-in export test and the
+legal review are left.
 
 **Keeping it current (both developers):** every pull request that finishes or starts a piece of a
 milestone updates this file in the same PR:
@@ -23,7 +24,7 @@ milestone updates this file in the same PR:
 | M1 Engine, bots, simulator | ✅ Done | Engine, projection, replay, bots and simulator merged; done-when met | #33–#37, #39, #40 |
 | M2 Game server | ✅ Done | Rooms, chat, game start, moves, timers, bots, presence, game over and rematch; done-when met (integration, leak, authorization and concurrency tests) | #15, #17, #19, #23, #42–#47, #52 |
 | M3 Playable web app + staging | 🟡 Nearly done | Mode select, lobby, live table, dialogs, game over and the Playwright tests merged; staging is parked until the game is more polished (decided 2026-12-17) | #5, #20, #31, #53–#55 |
-| M4 Accounts, privacy, persistence | 🟡 Built, in review | Sign-in, Google, 18+, Turnstile, email verification (#10, #12); saved games, history, replay viewer, stats, leaderboards, export, delete, inactive accounts and legal pages in #64; done-when tests pass locally | #10, #12, #58, #64 |
+| M4 Accounts, privacy, persistence | 🟡 Built and merged | Sign-in, Google, 18+, Turnstile, email verification (#10, #12); saved games, history, replay viewer, stats, leaderboards, export, delete, inactive accounts and legal pages (#64); green in CI; left: a signed-in export test and the legal review | #10, #12, #58, #64 |
 | M5 Polish | ⏳ Head start | Theme, lobby themes, sounds and How to Play exist from earlier PRs | #5, #10, #31 |
 | M6 AI | 🟡 Built and merged | AI bot, headlines, rules assistant, coach graph and evals, all with fallbacks and a fake model; live numbers and coach storage (with M4) left | #38, #59 |
 | M7 Ship | ⏳ Not started | n/a | n/a |
@@ -87,8 +88,8 @@ milestone updates this file in the same PR:
     a key and record the numbers in `docs/LEARNING.md`. The coach's "Review my game" button and
     stored reviews come with M4 match history.
 
-15. **The rest of M4, #64 (in review)** (`docs/PERSISTENCE_PLAN.md` steps 2 to 9, in one
-    branch):
+15. **The rest of M4 merged, #64** (2026-12-21; `docs/PERSISTENCE_PLAN.md` steps 2 to 9, in
+    one PR):
     - finished games with an account seat saved by a `persist` job, replay-checked first;
       append-only `game_events`; `user_stats`;
     - `/history`, `/history/<id>`, the replay viewer, `/leaderboards` (Redis sorted sets),
@@ -100,14 +101,15 @@ milestone updates this file in the same PR:
     - the email code moved to `packages/mail` so the game server can send the inactivity
       notice.
 
-    Left for the developers: review the legal drafts, create the grievance mailbox, and run the
-    Playwright suite in CI.
+    All five CI jobs passed, including the integration tests and the Playwright and axe suite.
+    Left: a test for a signed-in data download, the legal review of the drafts, the grievance
+    mailbox, and `GRIEVANCE_EMAIL` and the SMTP settings on both apps when they are deployed.
 
 ## Open pull requests and branches
 
 | What | Where | State |
 |---|---|---|
-| #64 The rest of M4 | `feat/m4` | In review |
+| #67 Tracker update after #64 | `docs/status-after-m4` | In review |
 
 ---
 
@@ -234,6 +236,17 @@ work end to end.
 
 **Plan:** `docs/PERSISTENCE_PLAN.md`: nine PRs, decisions P1 to P14.
 
+**State:** everything is merged (#10, #12, #58, #64), green in CI on #64. Done-when, item by
+item:
+
+- a finished game appears in history and replays: covered by the integration tests;
+- account deletion: covered by the integration tests (shared games anonymised, the rest
+  deleted);
+- data export: only the signed-out refusal is tested (Playwright); a signed-in download has no
+  automated test yet.
+
+Still open: the legal review of the policy pages (the 🟡 row below).
+
 **How it's built:** Better Auth in Next.js with the Drizzle adapter; sessions in Postgres;
 nodemailer over SMTP (`docs/EMAIL.md`).
 
@@ -339,7 +352,10 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 - M6: the coach's stored reviews and "Review my game" button can now build on M4 match history
   (`game_reviews` table not added yet).
 - M4: the legal pages need a legal review before any commercial launch, and the grievance
-  mailbox must exist before production.
+  mailbox must exist before production. Both deployed apps need `GRIEVANCE_EMAIL` (web) and the
+  SMTP settings (web and game server, for the inactivity notice).
+- M4: no automated test downloads the data export as a signed-in user (`/api/account/export`);
+  only the signed-out 401 is covered.
 
 ## Change log
 
@@ -360,3 +376,4 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 | 2026-12-16 | #56 and #58 merged. M6: AI worker, AI bot, headlines, rules assistant, coach graph, evals; pgvector image | #59 |
 | 2026-12-17 | #59 merged (M6). CI back to green: vite override for a critical advisory (#61) and a race in the nickname dice (#62). Staging parked behind `STAGING_ENABLED` | #63 |
 | 2026-12-18 | #63 merged. The rest of M4: saved games, history, replay viewer, stats, leaderboards, export, delete, inactive-account job, legal pages, `packages/mail` | #64 |
+| 2026-12-21 | #64 merged: M4 built and green in CI. Left: a signed-in export test, legal review, grievance mailbox, production email settings | #67 |
