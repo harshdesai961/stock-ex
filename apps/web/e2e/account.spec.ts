@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 
-// Account pages and privacy rights (docs/PERSISTENCE_PLAN.md 6). The full sign-up → export →
-// delete round trip needs a mailbox for its links; the database half of it is covered by the
-// server's history.int.test.ts. These checks need no account.
+// Account pages and privacy rights (docs/PERSISTENCE_PLAN.md 6), for a visitor without an account.
+// The signed-in data export is in export.spec.ts; account deletion, whose link arrives by email,
+// is covered at the database level by the server's history.int.test.ts.
 
 test('history and account pages send a signed-out visitor to log in', async ({ page }) => {
   for (const path of ['/history', '/account']) {
