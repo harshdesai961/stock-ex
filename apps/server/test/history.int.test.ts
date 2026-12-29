@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   createDb,
   deleteAccount,
+  exportAccount,
   getGameForUser,
   getUserStats,
   saveFinishedGame,
@@ -179,6 +180,31 @@ describe('saved games', () => {
     ]);
     expect(await count('games', alone.gameId)).toBe(0);
     expect(await count('game_events', alone.gameId)).toBe(0);
+  });
+
+  it('exports a shared game without anything about the other players', async () => {
+    const me = await newAccount('Exporter');
+    const rival = await newAccount('Rival');
+    const shared = record([{ userId: rival }, { userId: me }]);
+    await client.sql`insert into accounts (id, account_id, provider_id, user_id, password)
+      values (${randomUUID()}, ${me}, 'credential', ${me}, 'not-a-real-hash')`;
+    await client.sql`insert into sessions (id, expires_at, token, user_id)
+      values (${randomUUID()}, now() + interval '1 day', ${`token-${me}`}, ${me})`;
+    await saveFinishedGame(client.db, shared, true);
+
+    const data = await exportAccount(client.db, me);
+    expect(data?.account).toMatchObject({ name: 'Exporter', email: `${me}@example.test` });
+    expect(data?.signInMethods).toMatchObject([{ provider: 'email and password' }]);
+    expect(data?.sessions).toHaveLength(1);
+    // Our own seat in the game; the others are only a count.
+    expect(data?.games).toMatchObject([
+      { players: 2, seat: 'Seat 2', placement: 2, finalNetWorth: 899_000 },
+    ]);
+    const text = JSON.stringify(data);
+    for (const hidden of [rival, 'Rival', 'not-a-real-hash', `token-${me}`]) {
+      expect(text).not.toContain(hidden);
+    }
+    expect(await exportAccount(client.db, randomUUID())).toBeUndefined();
   });
 
   it('serves the leaderboards with names and avatars only', async () => {

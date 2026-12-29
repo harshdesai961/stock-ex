@@ -3,9 +3,8 @@
 The shared picture of where stock-ex stands: every milestone from `docs/PROJECT_SPEC.md` §16, what
 is built, how, with what, and where to find it.
 
-**Last updated:** 2026-12-22, **M3 done**: staging is live (web on Vercel, game server on
-Railway), deploys automatically after CI on `main`, and both developers finished a game there.
-The rest of M4 merged as #64; a signed-in export test and the legal review are left.
+**Last updated:** 2026-12-29, M4: the signed-in data export now has tests, so only the legal review
+is left. M3 is done: staging is live and deploys automatically after CI on `main`.
 
 **Keeping it current (both developers):** every pull request that finishes or starts a piece of a
 milestone updates this file in the same PR:
@@ -25,7 +24,7 @@ milestone updates this file in the same PR:
 | M1 Engine, bots, simulator | ✅ Done | Engine, projection, replay, bots and simulator merged; done-when met | #33–#37, #39, #40 |
 | M2 Game server | ✅ Done | Rooms, chat, game start, moves, timers, bots, presence, game over and rematch; done-when met (integration, leak, authorization and concurrency tests) | #15, #17, #19, #23, #42–#47, #52 |
 | M3 Playable web app + staging | ✅ Done | Mode select, lobby, live table, dialogs, game over and the Playwright tests merged; staging live on Vercel Hobby and Railway's free plan with automatic deploys; done-when met (both developers finished a game on staging, 2026-12-22) | #5, #20, #31, #53–#55, #68 |
-| M4 Accounts, privacy, persistence | 🟡 Built and merged | Sign-in, Google, 18+, Turnstile, email verification (#10, #12); saved games, history, replay viewer, stats, leaderboards, export, delete, inactive accounts and legal pages (#64); green in CI; left: a signed-in export test and the legal review | #10, #12, #58, #64 |
+| M4 Accounts, privacy, persistence | 🟡 Built and merged | Sign-in, Google, 18+, Turnstile, email verification (#10, #12); saved games, history, replay viewer, stats, leaderboards, export, delete, inactive accounts and legal pages (#64); green in CI; signed-in export tested; left: the legal review | #10, #12, #58, #64 |
 | M5 Polish | ⏳ Head start | Theme, lobby themes, sounds and How to Play exist from earlier PRs | #5, #10, #31 |
 | M6 AI | 🟡 Built and merged | AI bot, headlines, rules assistant, coach graph and evals, all with fallbacks and a fake model; live numbers and coach storage (with M4) left | #38, #59 |
 | M7 Ship | ⏳ Not started | n/a | n/a |
@@ -101,14 +100,14 @@ milestone updates this file in the same PR:
       notice.
 
     All five CI jobs passed, including the integration tests and the Playwright and axe suite.
-    Left: a test for a signed-in data download, the legal review of the drafts, the grievance
+    Left: the legal review of the drafts, the grievance
     mailbox, and `GRIEVANCE_EMAIL` and the SMTP settings on both apps when they are deployed.
 
 ## Open pull requests and branches
 
 | What | Where | State |
 |---|---|---|
-| #69 Tracker update: M3 done | `docs/m3-staging-done` | In review |
+| Signed-in export test | `test/signed-in-export` | Not opened yet |
 
 ---
 
@@ -242,8 +241,9 @@ item:
 - a finished game appears in history and replays: covered by the integration tests;
 - account deletion: covered by the integration tests (shared games anonymised, the rest
   deleted);
-- data export: only the signed-out refusal is tested (Playwright); a signed-in download has no
-  automated test yet.
+- data export: a signed-in download through the account page, its content and the three-an-hour
+  limit are covered by Playwright (`apps/web/e2e/export.spec.ts`); the integration tests check
+  that a shared game reveals nothing about the other players.
 
 Still open: the legal review of the policy pages (the 🟡 row below).
 
@@ -356,8 +356,8 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 - M4: the legal pages need a legal review before any commercial launch, and the grievance
   mailbox must exist before production. Both deployed apps need `GRIEVANCE_EMAIL` (web) and the
   SMTP settings (web and game server, for the inactivity notice).
-- M4: no automated test downloads the data export as a signed-in user (`/api/account/export`);
-  only the signed-out 401 is covered.
+- M4: the emailed links (verification, reset, account deletion) have no browser test, because the
+  production build Playwright runs sends real email only. Deletion is covered at the database level.
 
 ## Change log
 
@@ -381,3 +381,4 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 | 2026-12-21 | #64 merged: M4 built and green in CI. Left: a signed-in export test, legal review, grievance mailbox, production email settings | #67 |
 | 2026-12-21 | Staging set up on Railway's free plan (Postgres with pgvector on the one volume, Redis without a volume); game server live. Setup steps corrected from the first deploy; the workflow now builds every package the web app needs | #68 |
 | 2026-12-22 | #68 merged: staging live with automatic deploys (`STAGING_ENABLED=true`). Both developers finished a game on staging: **M3 done** | #69 |
+| 2026-12-29 | #69 merged. Tests for the signed-in data export: the browser download, its content and limit, and nothing about other players | `test/signed-in-export` |
