@@ -44,7 +44,7 @@ SMTP_PASSWORD=your-app-password-or-smtp-key
 EMAIL_FROM="stock-ex <no-reply@your-domain.com>"
 ```
 
-- **Port 587 + `SMTP_SECURE=false`**: connects, then upgrades to TLS (STARTTLS). We refuse to send if the upgrade doesn't happen, so the password never travels in the clear.
+- **Port 587 + `SMTP_SECURE=false`**: connects, then upgrades to TLS (STARTTLS). We refuse to send if the upgrade doesn't happen, so the password never travels in the clear. The one exception is a mail server on the same machine (`localhost`, `127.0.0.1` or `::1`), such as the end-to-end tests' mailbox (`apps/web/e2e/mailbox.ts`): nothing crosses a network.
 - **Port 465 + `SMTP_SECURE=true`**: TLS from the first byte.
 - **`EMAIL_FROM`** must be an address or domain your provider lets you send from, or the mail is rejected or lands in spam.
 - Restart `pnpm dev` after changing `.env`.

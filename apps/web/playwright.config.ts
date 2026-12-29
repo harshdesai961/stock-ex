@@ -3,6 +3,8 @@ import { defineConfig, devices } from '@playwright/test';
 // E2E_PORT lets the tests run next to a dev server that is already using 3000.
 const PORT = Number(process.env.E2E_PORT ?? 3000);
 const SERVER_PORT = Number(process.env.SERVER_PORT ?? 4000);
+/** Where e2e/mailbox.ts listens; the web app under test sends every email there. */
+export const SMTP_PORT = Number(process.env.E2E_SMTP_PORT ?? 2525);
 
 export default defineConfig({
   testDir: './e2e',
@@ -33,6 +35,14 @@ export default defineConfig({
     {
       command: `pnpm build && pnpm exec next start --port ${PORT}`,
       url: `http://localhost:${PORT}/api/health`,
+      // Set here, these win over .env, so a test run never sends through a real mail account.
+      env: {
+        SMTP_HOST: '127.0.0.1',
+        SMTP_PORT: String(SMTP_PORT),
+        SMTP_SECURE: 'false',
+        SMTP_USER: '',
+        SMTP_PASSWORD: '',
+      },
       reuseExistingServer: !process.env.CI,
       timeout: 180_000,
     },

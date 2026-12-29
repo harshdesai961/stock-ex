@@ -51,7 +51,7 @@ flowchart LR
 | Browser → web auth | CSRF on auth endpoints | Better Auth rejects POSTs whose Origin isn't `WEB_URL` (tested: 403); httpOnly SameSite=Lax cookies, Secure in production | A01 | ✅ M4 |
 | Browser → web auth | Stolen session after a password reset | All sessions revoked on reset; "sign out on every device" on /account; server-side sign-out | A07 | ✅ M4 |
 | Web → SMTP | Links or addresses leak via logs | Email errors log only an error code; dev console masks the address; the dev outbox `.dev-mail/` is git-ignored and used only without SMTP outside production | A09 | ✅ M4 |
-| Web → SMTP | Password sent in clear | `requireTLS` on port 587, TLS from the start on 465 | A04 | ✅ M4 |
+| Web → SMTP | Password sent in clear | `requireTLS` on port 587, TLS from the start on 465; only a mail server on the same machine may go without (tested) | A04 | ✅ M4 |
 | Browser → server | Cross-origin calls from other sites | CORS allowlist = `WEB_URL` only; sockets: `allowRequest` refuses any other Origin before the WebSocket upgrade, and the auth middleware checks it again | A02 | ✅ M0 (HTTP), M2 (sockets) |
 | Browser → server | Request flooding | HTTP: `@nestjs/throttler` 120 req/min/IP. Sockets: 40 connections/min per IP and 120 events/10 s per user (Redis, shared by all instances), 60 events/10 s per socket (in memory); over the limit the event is refused with `rate_limited`, and a socket sending twice its limit is disconnected. Chat and room limits come with those slices | A06 | ✅ M0 (HTTP), M2 (sockets) |
 | Browser → server | Oversized or malformed socket messages | `maxHttpBufferSize` 16 KB; WebSocket transport only; every payload Zod-checked in its handler, answered with a typed `bad_request` | A05/A06 | ✅ M2 |

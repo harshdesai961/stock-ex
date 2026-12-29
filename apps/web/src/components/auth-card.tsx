@@ -512,8 +512,8 @@ export function AuthCard({
                 </p>
               ) : null}
               <p className="mt-3 text-xs text-ink-300">
-                We store your email, display name, avatar choice, game history and when you
-                confirmed your age and accepted the policies. Nothing else.
+                We store only what an account needs: your email, display name, sign-in details and
+                games. The Privacy Policy lists every item.
               </p>
             </div>
           ) : null}

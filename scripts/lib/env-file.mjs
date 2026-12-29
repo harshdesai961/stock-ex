@@ -39,6 +39,9 @@ function hostOf(url, fallback) {
   }
 }
 
+/** Keys that an older .env may hold empty but that now need .env.example's value. */
+const FILL_IF_EMPTY = ['GRIEVANCE_EMAIL'];
+
 /** Keys in file order, so new keys are appended in the same order as .env.example. */
 function exampleKeys() {
   return readFileSync(EXAMPLE_PATH, 'utf8')
@@ -72,8 +75,9 @@ export function createEnvFile() {
 }
 
 /**
- * Existing .env: append keys a teammate added to .env.example, and move DATABASE_URL
- * from the owner role to the least-privilege app role (M0 change). A timestamped
+ * Existing .env: append keys a teammate added to .env.example, fill in the few that may no
+ * longer be empty, and move DATABASE_URL from the owner role to the least-privilege app role
+ * (M0 change). A timestamped
  * backup (.env.backup-*, git-ignored) is written before any change.
  * Returns the list of keys that changed (names only).
  */
@@ -89,17 +93,23 @@ export function upgradeEnvFile() {
   }
 
   const replaced = [];
+  const filled = [];
+  for (const key of FILL_IF_EMPTY) {
+    if (current[key] !== '' || !example[key]) continue;
+    values[key] = example[key];
+    filled.push(key);
+  }
   const dbUser = safeUser(values.DATABASE_URL);
   if (dbUser && dbUser === values.POSTGRES_USER && values.APP_DB_USER && values.APP_DB_PASSWORD) {
     values.DATABASE_URL = DERIVED.DATABASE_URL(values);
     replaced.push('DATABASE_URL');
   }
 
-  if (added.length === 0 && replaced.length === 0) return [];
+  if (added.length === 0 && replaced.length === 0 && filled.length === 0) return [];
 
   copyFileSync(ENV_PATH, `${ENV_PATH}.backup-${new Date().toISOString().replace(/[:.]/g, '-')}`);
   let text = readFileSync(ENV_PATH, 'utf8');
-  for (const key of replaced) {
+  for (const key of [...replaced, ...filled]) {
     text = text.replace(new RegExp(`^${key}=.*$`, 'm'), `${key}=${values[key]}`);
   }
   if (added.length > 0) {
@@ -111,6 +121,7 @@ export function upgradeEnvFile() {
   return [
     ...added.map((k) => `${k} (added)`),
     ...replaced.map((k) => `${k} (now uses the app role)`),
+    ...filled.map((k) => `${k} (was empty)`),
   ];
 }
 

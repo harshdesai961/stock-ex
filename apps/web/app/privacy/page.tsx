@@ -31,9 +31,14 @@ const ROWS: { data: string; why: string; kept: string }[] = [
     kept: 'Until you delete your account',
   },
   {
-    data: 'Sessions: IP address, browser name, expiry',
+    data: 'Sign-in sessions: IP address, browser name, expiry',
     why: 'Keeping you signed in, “sign out on every device”, stopping abuse',
-    kept: 'Until the session ends (7 days unless used)',
+    kept: 'Until you sign out, or a day after the session expires (7 days unless used)',
+  },
+  {
+    data: 'How often an IP address or account signs in, asks for an email or downloads its data',
+    why: 'Slowing down password guessing and spam',
+    kept: 'About a day after it was last used',
   },
   {
     data: 'Games you finish while signed in: your seat, the moves, final cash and placement; your stats',
@@ -51,6 +56,11 @@ const ROWS: { data: string; why: string; kept: string }[] = [
     kept: 'A few hours, while the room is open',
   },
   {
+    data: 'Chat messages someone reports, with who wrote and who reported them',
+    why: 'Dealing with abuse',
+    kept: '30 days',
+  },
+  {
     data: 'Security logs (IP address, account id, what happened; never passwords or emails)',
     why: 'Detecting and investigating abuse, as the law requires',
     kept: 'At least one year, then deleted',
@@ -62,9 +72,10 @@ export default function PrivacyPage() {
     <LegalPage title="Privacy Policy">
       <p>
         stock-ex is a board game played with pretend money, and we collect as little as we can.
-        Guests give us nothing personal: a nickname lives only in the game room for a few hours, and
-        a cookie keeps your seat if you refresh. The rest of this page is about accounts, which are
-        for people aged 18 or older.
+        Guests don’t sign up or give us contact details: a nickname lives only in the game room for
+        a few hours, and a cookie keeps your seat for a day if you refresh. Like every website, we
+        see a guest’s IP address, and chat and security logs work as described below. The rest of
+        this page is about accounts, which are for people aged 18 or older.
       </p>
 
       <LegalHeading>What we store and why</LegalHeading>
@@ -102,17 +113,18 @@ export default function PrivacyPage() {
       <LegalHeading>Cookies</LegalHeading>
       <p>
         Only the cookies the site needs to work: your sign-in session, and for guests the seat
-        cookie. No advertising or tracking cookies, so there is no cookie banner. Your table theme
-        and sound setting stay in your own browser and are never sent to us.
+        cookie. No advertising or tracking cookies, so there is no cookie banner. Your table theme,
+        sound setting, last nickname and practice score stay in your own browser.
       </p>
 
       <LegalHeading>Who else handles it</LegalHeading>
       <p>
-        Our hosting and database providers store it; our email provider delivers our emails; our
-        error reporting service sees crash reports with personal data removed. If you sign in with
-        Google, Discord, Facebook or X, that company knows you used stock-ex. When the optional AI
-        features are on, the AI provider sees game moves with seat labels instead of names, and
-        rules questions, which we do not store. We never sell your data and show no behavioural ads.
+        Our hosting and database providers store it, and our email provider delivers our emails.
+        When you sign up or reset a password, Cloudflare Turnstile checks that you are not a robot,
+        using your IP address and details of your browser. If you sign in with Google, Discord,
+        Facebook or X, that company knows you used stock-ex. When the optional AI features are on,
+        the AI provider sees game moves with seat labels instead of names, and rules questions,
+        which we do not store. We never sell your data and show no behavioural ads.
       </p>
 
       <LegalHeading>Your rights</LegalHeading>
@@ -122,14 +134,16 @@ export default function PrivacyPage() {
           <Link href="/account" className="underline">
             your account page
           </Link>
-          , Download my data gives you one file with everything above.
+          , Download my data gives you one file with your account, sign-in methods, profile,
+          sessions, stats and games. For anything else above, write to the grievance address below.
         </li>
         <li>
           <strong>Correct it:</strong> change your display name or avatar on your account page.
         </li>
         <li>
           <strong>Delete it and withdraw your consent:</strong> Delete my account, on your account
-          page. Once you confirm by email, your account, profile and stats are gone at once.
+          page. Once you confirm by email, your account, profile and stats are gone at once. Chat,
+          reports and security logs go when their time above runs out.
         </li>
         <li>
           <strong>Nominate someone</strong> to use these rights for you if you die or cannot: write
@@ -139,8 +153,9 @@ export default function PrivacyPage() {
 
       <LegalHeading>Unused accounts</LegalHeading>
       <p>
-        If you don’t sign in or play for {INACTIVE_ACCOUNT_YEARS} years, we email you, and delete
-        the account {INACTIVITY_NOTICE_DAYS} days later unless you sign in.
+        We delete accounts nobody has signed in to or played with for {INACTIVE_ACCOUNT_YEARS}{' '}
+        years. We email you at least {INACTIVITY_NOTICE_DAYS} days before; sign in and the account
+        stays.
       </p>
 
       <LegalHeading>If something goes wrong</LegalHeading>

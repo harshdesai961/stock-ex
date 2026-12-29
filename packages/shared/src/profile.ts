@@ -31,7 +31,7 @@ export function avatarOf(icon: string | null | undefined, color: string | null |
  * The version of the Privacy Policy and Terms. Bump it when either changes in a way people
  * should agree to again; anyone who accepted an older version is asked at their next visit.
  */
-export const POLICY_VERSION = '2026-12-18';
+export const POLICY_VERSION = '2026-12-29';
 
 /** Accounts inactive this long are deleted (spec 12.3), after one notice this many days before. */
 export const INACTIVE_ACCOUNT_YEARS = 3;

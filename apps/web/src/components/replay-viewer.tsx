@@ -62,7 +62,7 @@ export function ReplayViewer({ data }: { data: ReplayData }) {
       </Link>
       <button
         type="button"
-        className="gt-icon-btn"
+        className="gt-icon-btn is-dark"
         onClick={() => {
           go(0);
         }}
@@ -72,7 +72,7 @@ export function ReplayViewer({ data }: { data: ReplayData }) {
       </button>
       <button
         type="button"
-        className="gt-icon-btn"
+        className="gt-icon-btn is-dark"
         onClick={() => {
           go(step - 1);
         }}
@@ -82,7 +82,7 @@ export function ReplayViewer({ data }: { data: ReplayData }) {
       </button>
       <button
         type="button"
-        className="gt-icon-btn"
+        className="gt-icon-btn is-dark"
         aria-pressed={running}
         aria-label={running ? 'Pause' : 'Play'}
         onClick={() => {
@@ -102,7 +102,7 @@ export function ReplayViewer({ data }: { data: ReplayData }) {
       </button>
       <button
         type="button"
-        className="gt-icon-btn"
+        className="gt-icon-btn is-dark"
         onClick={() => {
           go(step + 1);
         }}
@@ -112,7 +112,7 @@ export function ReplayViewer({ data }: { data: ReplayData }) {
       </button>
       <button
         type="button"
-        className="gt-icon-btn"
+        className="gt-icon-btn is-dark"
         onClick={() => {
           go(last);
         }}
@@ -141,7 +141,7 @@ export function ReplayViewer({ data }: { data: ReplayData }) {
       <label className="flex items-center gap-1">
         Cards of
         <select
-          className="rounded-lg bg-ink-950 px-2 py-1"
+          className="rounded-lg bg-ink-950 px-2 py-1 text-ink-100"
           value={viewer ?? ''}
           onChange={(e) => {
             setViewer(e.target.value === '' ? null : e.target.value);
@@ -155,7 +155,7 @@ export function ReplayViewer({ data }: { data: ReplayData }) {
           ))}
         </select>
       </label>
-      <p role="status" aria-live="polite" className="basis-full text-ink-100">
+      <p role="status" aria-live="polite" className="basis-full">
         {caption}
       </p>
     </section>

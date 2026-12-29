@@ -219,6 +219,36 @@ describe('saved games', () => {
     expect((await fetch(`${server.url}/api/leaderboards/month`)).status).toBe(404);
   });
 
+  it('deletes expired sessions, links and old counters, and keeps the ones in use', async () => {
+    const userId = await newAccount('Swept');
+    const [old, live] = [randomUUID(), randomUUID()];
+    const now = Date.now();
+    const rows = [
+      { id: old, days: -1, lastRequest: now - 2 * 86_400_000 },
+      { id: live, days: 1, lastRequest: now - 60_000 },
+    ];
+    for (const { id, days, lastRequest } of rows) {
+      const expires = new Date(now + days * 86_400_000).toISOString();
+      await client.sql`insert into sessions (id, expires_at, token, user_id, ip_address)
+        values (${id}, ${expires}::timestamptz, ${id}, ${userId}, '192.0.2.1')`;
+      await client.sql`insert into verifications (id, identifier, value, expires_at)
+        values (${id}, ${id}, 'x', ${expires}::timestamptz)`;
+      await client.sql`insert into rate_limits (id, key, count, last_request)
+        values (${id}, ${id}, 1, ${lastRequest})`;
+    }
+    expect((await server.app.get(MaintenanceService).run()).expired).toBeGreaterThanOrEqual(3);
+    const ids = [old, live];
+    expect(await client.sql`select id from sessions where id = any(${ids})`).toEqual([
+      { id: live },
+    ]);
+    expect(await client.sql`select id from verifications where id = any(${ids})`).toEqual([
+      { id: live },
+    ]);
+    expect(await client.sql`select id from rate_limits where id = any(${ids})`).toEqual([
+      { id: live },
+    ]);
+  });
+
   it('warns accounts inactive for three years, then deletes them a month later', async () => {
     const sleepy = await newAccount('Sleepy', new Date(Date.now() - 3 * YEAR_MS - 40 * 86_400_000));
     const maintenance = server.app.get(MaintenanceService);
