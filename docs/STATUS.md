@@ -24,7 +24,7 @@ milestone updates this file in the same PR:
 | M1 Engine, bots, simulator | ✅ Done | Engine, projection, replay, bots and simulator merged; done-when met | #33–#37, #39, #40 |
 | M2 Game server | ✅ Done | Rooms, chat, game start, moves, timers, bots, presence, game over and rematch; done-when met (integration, leak, authorization and concurrency tests) | #15, #17, #19, #23, #42–#47, #52 |
 | M3 Playable web app + staging | ✅ Done | Mode select, lobby, live table, dialogs, game over and the Playwright tests merged; staging live on Vercel Hobby and Railway's free plan with automatic deploys; done-when met (both developers finished a game on staging, 2026-12-22) | #5, #20, #31, #53–#55, #68 |
-| M4 Accounts, privacy, persistence | 🟡 Built and merged | Sign-in, Google, 18+, Turnstile, email verification (#10, #12); saved games, history, replay viewer, stats, leaderboards, export, delete, inactive accounts and legal pages (#64); green in CI; signed-in export tested; left: the legal review | #10, #12, #58, #64 |
+| M4 Accounts, privacy, persistence | 🟡 Built and merged | Sign-in, Google, 18+, Turnstile, email verification (#10, #12); saved games, history, replay viewer, stats, leaderboards, export, delete, inactive accounts and legal pages (#64); green in CI; signed-in export tested; left: the legal review | #10, #12, #58, #64, #71 |
 | M5 Polish | ⏳ Head start | Theme, lobby themes, sounds and How to Play exist from earlier PRs | #5, #10, #31 |
 | M6 AI | 🟡 Built and merged | AI bot, headlines, rules assistant, coach graph and evals, all with fallbacks and a fake model; live numbers and coach storage (with M4) left | #38, #59 |
 | M7 Ship | ⏳ Not started | n/a | n/a |
@@ -107,7 +107,7 @@ milestone updates this file in the same PR:
 
 | What | Where | State |
 |---|---|---|
-| Signed-in export test | `test/signed-in-export` | Not opened yet |
+| #71 Signed-in export test | `test/signed-in-export` | In review |
 
 ---
 
@@ -381,4 +381,4 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 | 2026-12-21 | #64 merged: M4 built and green in CI. Left: a signed-in export test, legal review, grievance mailbox, production email settings | #67 |
 | 2026-12-21 | Staging set up on Railway's free plan (Postgres with pgvector on the one volume, Redis without a volume); game server live. Setup steps corrected from the first deploy; the workflow now builds every package the web app needs | #68 |
 | 2026-12-22 | #68 merged: staging live with automatic deploys (`STAGING_ENABLED=true`). Both developers finished a game on staging: **M3 done** | #69 |
-| 2026-12-29 | #69 merged. Tests for the signed-in data export: the browser download, its content and limit, and nothing about other players | `test/signed-in-export` |
+| 2026-12-29 | #69 merged. Tests for the signed-in data export: the browser download, its content and limit, and nothing about other players | #71 |
