@@ -3,6 +3,7 @@ import {
   accountsDueDeletion,
   accountsDueNotice,
   deleteAccount,
+  deleteExpiredRows,
   deleteGamesWithoutAccounts,
   markNoticeSent,
 } from '@stock-ex/db';
@@ -32,8 +33,8 @@ export function inactivityCutoffs(now: number) {
 
 /**
  * The daily clean-up job (docs/PERSISTENCE_PLAN.md P13): deletes accounts whose notice ran out,
- * sends notices to accounts nearly 3 years inactive, deletes games no account can open (P2),
- * and rebuilds the leaderboards from Postgres. Logs counts only, never addresses.
+ * sends notices to accounts nearly 3 years inactive, deletes games no account can open (P2) and
+ * expired sessions, emailed links and rate-limit counters (they hold IP addresses), and rebuilds the leaderboards from Postgres. Logs counts only, never addresses.
  */
 @Injectable()
 export class MaintenanceService {
@@ -50,7 +51,9 @@ export class MaintenanceService {
     this.loginUrl = new URL('/login', env.WEB_URL).toString();
   }
 
-  async run(now = Date.now()): Promise<{ deleted: number; noticed: number; games: number }> {
+  async run(
+    now = Date.now(),
+  ): Promise<{ deleted: number; noticed: number; games: number; expired: number }> {
     const { db } = this.database;
     const cutoffs = inactivityCutoffs(now);
 
@@ -76,9 +79,10 @@ export class MaintenanceService {
     }
 
     games += await deleteGamesWithoutAccounts(db);
+    const expired = await deleteExpiredRows(db, new Date(now));
     await this.boards.rebuild('all', now);
     await this.boards.rebuild('week', now);
-    this.logger.log({ deleted, noticed, games }, 'account maintenance done');
-    return { deleted, noticed, games };
+    this.logger.log({ deleted, noticed, games, expired }, 'account maintenance done');
+    return { deleted, noticed, games, expired };
   }
 }

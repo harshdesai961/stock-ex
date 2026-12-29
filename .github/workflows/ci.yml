@@ -143,3 +143,5 @@ jobs:
       - run: test ! -f .env
       - run: pnpm bootstrap
       - run: pnpm healthcheck
+      # With the .env bootstrap made: the web app's type generation checks it like production does.
+      - run: pnpm typecheck

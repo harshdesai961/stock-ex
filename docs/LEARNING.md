@@ -121,6 +121,21 @@ read from Postgres at request time, and a nightly job rebuilds every board from 
 A board that goes missing is rebuilt on the next request.
 → `apps/server/src/history/leaderboard.service.ts`
 
+### Reading the app's own emails in a test
+Sign-up, password reset and account deletion all wait for a link in an email. The browser test
+starts a tiny mail server on the same machine and points the app at it, so the real mailer, the
+real template and the real link are all tested. SMTP normally insists on encryption (TLS); a
+connection that never leaves the machine is the one exception, because there is no network to
+listen in on.
+→ `apps/web/e2e/mailbox.ts`, `apps/web/e2e/account-journey.spec.ts`, `packages/mail/src/config.ts`
+
+### Expired is not the same as deleted
+A session past its expiry date no longer works, but its row, with an IP address in it, stays in the
+database until something deletes it. A privacy policy that says "kept until the session ends" is
+only true if a job does that, so the nightly maintenance run now deletes expired sessions, emailed
+links and old rate-limit counters.
+→ `deleteExpiredRows` in `packages/db/src/accounts.ts`
+
 ## Milestone 1: the game engine, bots and simulator
 
 ### A pure, deterministic engine

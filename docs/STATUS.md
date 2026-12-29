@@ -3,8 +3,8 @@
 The shared picture of where stock-ex stands: every milestone from `docs/PROJECT_SPEC.md` §16, what
 is built, how, with what, and where to find it.
 
-**Last updated:** 2026-12-29, M4: the signed-in data export now has tests, so only the legal review
-is left. M3 is done: staging is live and deploys automatically after CI on `main`.
+**Last updated:** 2026-12-29, **M4's done-when is met**, proven by one browser test from sign-up to
+account deletion. Only the developers' legal review is left. M3 is done: staging is live and deploys automatically after CI on `main`.
 
 **Keeping it current (both developers):** every pull request that finishes or starts a piece of a
 milestone updates this file in the same PR:
@@ -24,7 +24,7 @@ milestone updates this file in the same PR:
 | M1 Engine, bots, simulator | ✅ Done | Engine, projection, replay, bots and simulator merged; done-when met | #33–#37, #39, #40 |
 | M2 Game server | ✅ Done | Rooms, chat, game start, moves, timers, bots, presence, game over and rematch; done-when met (integration, leak, authorization and concurrency tests) | #15, #17, #19, #23, #42–#47, #52 |
 | M3 Playable web app + staging | ✅ Done | Mode select, lobby, live table, dialogs, game over and the Playwright tests merged; staging live on Vercel Hobby and Railway's free plan with automatic deploys; done-when met (both developers finished a game on staging, 2026-12-22) | #5, #20, #31, #53–#55, #68 |
-| M4 Accounts, privacy, persistence | 🟡 Built and merged | Sign-in, Google, 18+, Turnstile, email verification (#10, #12); saved games, history, replay viewer, stats, leaderboards, export, delete, inactive accounts and legal pages (#64); green in CI; signed-in export tested; left: the legal review | #10, #12, #58, #64, #71 |
+| M4 Accounts, privacy, persistence | 🟡 Built and merged | Sign-in, Google, 18+, Turnstile, email verification (#10, #12); saved games, history, replay viewer, stats, leaderboards, export, delete, inactive accounts and legal pages (#64); done-when met (Playwright: sign-up to deletion, emailed links included); left: the legal review | #10, #12, #58, #64, #71, #72 |
 | M5 Polish | ⏳ Head start | Theme, lobby themes, sounds and How to Play exist from earlier PRs | #5, #10, #31 |
 | M6 AI | 🟡 Built and merged | AI bot, headlines, rules assistant, coach graph and evals, all with fallbacks and a fake model; live numbers and coach storage (with M4) left | #38, #59 |
 | M7 Ship | ⏳ Not started | n/a | n/a |
@@ -100,14 +100,21 @@ milestone updates this file in the same PR:
       notice.
 
     All five CI jobs passed, including the integration tests and the Playwright and axe suite.
-    Left: the legal review of the drafts, the grievance
-    mailbox, and `GRIEVANCE_EMAIL` and the SMTP settings on both apps when they are deployed.
+    Finished on 2026-12-29 (#71, #72):
+    - a browser test of the whole account journey, with the emailed links read from a small test
+      mail server (`apps/web/e2e/mailbox.ts`), and one of the password reset;
+    - contrast fixes it found: the replay bar and the green price changes;
+    - expired sessions, links and rate-limit counters (they hold IP addresses) deleted nightly;
+    - the Privacy Policy corrected to match the code (version 2026-12-29);
+    - `pnpm bootstrap` fills in `GRIEVANCE_EMAIL`, so `pnpm typecheck` works on a fresh clone.
+
+    Left for the developers: the legal review (questions under Known follow-ups).
 
 ## Open pull requests and branches
 
 | What | Where | State |
 |---|---|---|
-| #71 Signed-in export test | `test/signed-in-export` | In review |
+| #72 Finishing M4: the account journey test, privacy fixes | `feat/m4-finish` | In review |
 
 ---
 
@@ -238,8 +245,10 @@ work end to end.
 **State:** everything is merged (#10, #12, #58, #64), green in CI on #64. Done-when, item by
 item:
 
-- a finished game appears in history and replays: covered by the integration tests;
-- account deletion: covered by the integration tests (shared games anonymised, the rest
+- a finished game appears in history and replays: `apps/web/e2e/account-journey.spec.ts` signs up
+  through the emailed link, finishes a game, finds it in history and replays it to the end;
+- account deletion: the same test deletes the account through its emailed link and checks that
+  login is refused; the integration tests cover the games (shared ones anonymised, the rest
   deleted);
 - data export: a signed-in download through the account page, its content and the three-an-hour
   limit are covered by Playwright (`apps/web/e2e/export.spec.ts`); the integration tests check
@@ -263,7 +272,7 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 | Saving finished games | ✅ | Game Over writes a record to Redis, a BullMQ `persist` job replays it with the engine and saves it in one idempotent transaction; recovered on restart | `apps/server/src/history/` | #64 |
 | Match history, replay viewer, stats, leaderboards | ✅ | Server components read Postgres by account; the replay runs the engine in the browser with the live table's mapper; leaderboards in Redis sorted sets (all-time, weekly from Monday IST), served by the game server | `app/history/`, `app/leaderboards/`, `src/lib/replay.ts`, `src/components/replay-viewer.tsx`, `apps/server/src/history/leaderboard.*` | #64 |
 | Data export and account deletion | ✅ | `GET /api/account/export` (3 an hour, JSON download); Better Auth delete-user with an emailed link, `deleteAccount` in one transaction | `app/api/account/export/`, `packages/db/src/accounts.ts`, `src/lib/auth.ts` | #64 |
-| Inactive-account job (3 years) | ✅ | Nightly BullMQ job (03:00 IST): notice by email, deletion 30 days later unless the person comes back; also rebuilds the leaderboards | `apps/server/src/history/maintenance.service.ts`, `packages/mail/` | #64 |
+| Inactive-account job (3 years) | ✅ | Nightly BullMQ job (03:00 IST): notice by email, deletion 30 days later unless the person comes back; also deletes expired sessions, links and rate-limit counters, and rebuilds the leaderboards | `apps/server/src/history/maintenance.service.ts`, `packages/mail/` | #64 |
 | Privacy Policy, Terms, Community Guidelines, grievance contact | 🟡 | Plain-language drafts, marked as needing legal review; separate policy box at sign-up; `GRIEVANCE_EMAIL` required in production | `app/privacy/`, `app/terms/`, `app/community-guidelines/`, `app/grievance/` | #64 |
 
 ---
@@ -346,18 +355,19 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 - A server that crashes leaves its socket ids in the rooms, so its players look connected until
   they rejoin; the idle streak (G4) still hands such a seat to a bot. A per-server heartbeat could
   clear them sooner if that turns out to matter.
-- A fresh `pnpm bootstrap` leaves `GRIEVANCE_EMAIL` out of `.env`, so `pnpm typecheck` fails
-  (`next typegen` runs with `NODE_ENV=production`, where the web app requires it). Bootstrap
-  could add a placeholder.
 - M6: no AI provider chosen yet. The done-when numbers (recall@5 ≥ 90%, 0 illegal moves, every
   review verified) need a live `pnpm ai:eval` and `pnpm ai:sim` run with a key.
 - M6: the coach's stored reviews and "Review my game" button can now build on M4 match history
   (`game_reviews` table not added yet).
-- M4: the legal pages need a legal review before any commercial launch, and the grievance
-  mailbox must exist before production. Both deployed apps need `GRIEVANCE_EMAIL` (web) and the
-  SMTP settings (web and game server, for the inactivity notice).
-- M4: the emailed links (verification, reset, account deletion) have no browser test, because the
-  production build Playwright runs sends real email only. Deletion is covered at the database level.
+- M4: the legal pages need a legal review before any commercial launch. The drafts now match the
+  code (checked 2026-12-29). Questions for the review:
+  - may under-18s play and chat as guests, given the DPDP Act's rules on children's data;
+  - security logs are promised for at least a year: check that the hosting plan keeps them that long;
+  - the 7-day reply and 30-day resolution times, and the liability wording in the Terms;
+  - the guidelines mention suspending accounts and removing messages, but there is no moderator
+    screen yet; reports wait in Redis for 30 days.
+- M4: staging's web app shows a grievance address. Production needs a mailbox both developers can
+  read, plus the SMTP settings on the web app and the game server (for the inactivity notice).
 
 ## Change log
 
@@ -382,3 +392,4 @@ nodemailer over SMTP (`docs/EMAIL.md`).
 | 2026-12-21 | Staging set up on Railway's free plan (Postgres with pgvector on the one volume, Redis without a volume); game server live. Setup steps corrected from the first deploy; the workflow now builds every package the web app needs | #68 |
 | 2026-12-22 | #68 merged: staging live with automatic deploys (`STAGING_ENABLED=true`). Both developers finished a game on staging: **M3 done** | #69 |
 | 2026-12-29 | #69 merged. Tests for the signed-in data export: the browser download, its content and limit, and nothing about other players | #71 |
+| 2026-12-29 | #71 merged. M4 finished except the legal review: the account journey and password reset tested in the browser with real emailed links; replay and table contrast fixed; expired sessions and IP counters deleted nightly; Privacy Policy corrected; bootstrap fills `GRIEVANCE_EMAIL` | #72 |

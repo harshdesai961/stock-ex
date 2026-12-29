@@ -130,7 +130,7 @@ Rules:
 | `SMTP_PORT`, `SMTP_SECURE` | How to connect | `587` + `false` (STARTTLS). Use `465` + `true` for TLS from the start. |
 | `SMTP_USER`, `SMTP_PASSWORD` | Logging in to the mail server | Empty. Use an app password or an SMTP key, never your normal email password. |
 | `EMAIL_FROM` | The From line people see | `stock-ex <no-reply@localhost>` |
-| `GRIEVANCE_EMAIL` | The grievance contact on `/grievance` and in the Privacy Policy (spec 12.3) | Empty in development (the page says so). **Required in production:** the web app refuses to start without it. CI uses `grievance@example.com`. |
+| `GRIEVANCE_EMAIL` | The grievance contact on `/grievance` and in the Privacy Policy (spec 12.3) | `grievance@example.com`, a placeholder that receives no mail. `pnpm build` and `pnpm typecheck` need a value, so `pnpm bootstrap` fills it in when it is empty. **Set a real mailbox on every deployed site:** the web app refuses to start in production without one. |
 | `GOOGLE_*`, `DISCORD_*`, `FACEBOOK_*`, `TWITTER_*` (`_CLIENT_ID`, `_CLIENT_SECRET`) | Social sign-in buttons | Empty: the button says the provider isn't set up yet. |
 
 #### Turning on Google sign-in (about 10 minutes, free)
@@ -300,7 +300,7 @@ Push your branch even if it isn't finished. Open it as a **draft PR** (`gh pr cr
 | `pnpm typecheck` | TypeScript checks in all packages |
 | `pnpm test` / `pnpm test:watch` | Unit tests in every package |
 | `pnpm --filter @stock-ex/server test:integration` | Server tests against your running Postgres and Redis |
-| `pnpm test:e2e` | Playwright end-to-end + axe accessibility tests (reuses `pnpm dev` if running, otherwise builds and starts the web app). First time: `pnpm --filter @stock-ex/web exec playwright install chromium`. To keep testing a production build while `pnpm dev` holds port 3000, set `E2E_PORT=3100` |
+| `pnpm test:e2e` | Playwright end-to-end + axe accessibility tests (reuses `pnpm dev` if running, otherwise builds and starts the web app). First time: `pnpm --filter @stock-ex/web exec playwright install chromium`. To keep testing a production build while `pnpm dev` holds port 3000, set `E2E_PORT=3100`. The account tests read the app's emails from a small test mail server on port 2525 (`E2E_SMTP_PORT` moves it); they need the production build, because `pnpm dev` sends its emails elsewhere |
 | `pnpm db:generate` | Create a migration from schema changes |
 | `pnpm db:migrate` | Apply migrations to your local database |
 | `pnpm db:seed` | Load sample data |

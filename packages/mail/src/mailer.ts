@@ -76,8 +76,7 @@ export function createMailer(env: MailEnv): SendEmail {
       host: config.host,
       port: config.port,
       secure: config.secure,
-      // On 587 refuse to send unless the server upgrades to TLS, so passwords never go in clear.
-      requireTLS: !config.secure,
+      requireTLS: config.requireTLS,
       ...(config.auth ? { auth: config.auth } : {}),
       connectionTimeout: 10_000,
       greetingTimeout: 10_000,

@@ -3,7 +3,7 @@
 Every piece of personal data we hold: purpose, where it lives, who processes it, and how long we keep it.
 Required by the DPDP Act 2023 / DPDP Rules 2025 and good GDPR practice. **Update this file in the same PR that adds a field.**
 
-**Version:** M4 (2026-12-18): saved games, stats, leaderboards, avatars, policy acceptance and the inactive-account job.
+**Version:** M4 (2026-12-29): saved games, stats, leaderboards, avatars, policy acceptance and the inactive-account job; expired sessions, links and rate-limit counters are now deleted nightly.
 
 ## Guests (from M2)
 
@@ -27,9 +27,9 @@ Guests provide no email, phone, birth date, location or contacts.
 | Email | Sign-in, verification, password reset, breach notices | Postgres `users.email` | Hosting DB provider; the SMTP provider in `SMTP_HOST` | Until account deletion; inactive 3 years → deleted after notice |
 | Password hash (scrypt) | Sign-in | Postgres `accounts.password` (Better Auth) | Hosting DB provider | Until deletion |
 | Social account ID and OAuth tokens (Google; Discord, Facebook, X when switched on) | Social sign-in. Tokens are encrypted at rest and not used for anything else; the provider's name is tidied to our display-name rules and its profile-photo URL is discarded | Postgres `accounts` | That provider (identity provider) | Until deletion |
-| Sessions: IP address, browser user agent, expiry | Keep you signed in; "sign out on every device"; abuse investigation | Postgres `sessions` | Hosting DB provider | Until the session expires or is revoked (7 days, refreshed daily) |
-| Verification and reset tokens | Confirm email ownership; reset a password | Postgres `verifications` (reset) or signed into the link (verification) | Hosting DB provider; the SMTP provider carries the link | 24 hours (verification), 1 hour (reset); one use |
-| Rate-limit counters (key = IP + route) | Slow down password guessing and email spam | Postgres `rate_limits` | Hosting DB provider | Overwritten each window |
+| Sessions: IP address, browser user agent, expiry | Keep you signed in; "sign out on every device"; abuse investigation | Postgres `sessions` | Hosting DB provider | Until it is revoked, or the nightly job after it expires (7 days, refreshed daily) |
+| Verification and reset tokens | Confirm email ownership; reset a password | Postgres `verifications` (reset) or signed into the link (verification) | Hosting DB provider; the SMTP provider carries the link | 24 hours (verification), 1 hour (reset); one use; expired rows are deleted nightly |
+| Rate-limit counters (key = IP + route) | Slow down password guessing and email spam | Postgres `rate_limits` | Hosting DB provider | Deleted by the nightly job a day after the last use |
 | Last active time | Inactive-account deletion after 3 years (spec 12.3) | Postgres `profiles.last_active_at` | Hosting DB provider | Until deletion |
 | Display name | Shown in games and leaderboards | Postgres `users.name` | Hosting DB provider | Until deletion (game history anonymised) |
 | Avatar choice (one of 8 icons × 6 colours) | Shown on leaderboards | Postgres `profiles.avatar_icon`, `avatar_color` | Hosting DB provider | Until deletion |
@@ -37,7 +37,7 @@ Guests provide no email, phone, birth date, location or contacts.
 | Policy acceptance (version and time) | Proof the person accepted the Privacy Policy and Terms (P14) | Postgres `profiles.policy_version`, `policy_accepted_at` | Hosting DB provider | Until deletion |
 | Inactivity notice time | The inactive-account job: deletion 30 days after the notice unless the person comes back (P13) | Postgres `profiles.inactivity_notice_at` | Hosting DB provider; the SMTP provider carries the notice | Cleared at the next sign-in; until deletion |
 | Delete-account link token | Confirm "Delete my account" (P11) | Postgres `verifications` | Hosting DB provider; the SMTP provider carries the link | 1 hour; one use |
-| Export rate-limit counter (key = `export:` + account id; a count and a time) | At most 3 downloads an hour | Postgres `rate_limits` | Hosting DB provider | Overwritten each window |
+| Export rate-limit counter (key = `export:` + account id; a count and a time) | At most 3 downloads an hour | Postgres `rate_limits` | Hosting DB provider | Deleted by the nightly job a day after the last use |
 | Saved games: seat, account id, final cash, net worth and placement; the game's settings, seed and move log (guests as "Guest N", never their nickname) | Match history, replays, stats | Postgres `games`, `game_players`, `game_events` | Hosting DB provider | While at least one seat links to an account (P2): deleting an account unlinks its seats, and games left with no account are deleted |
 | Stats (games, wins, placement sum, best net worth) | The stats on `/history` | Postgres `user_stats` | Hosting DB provider | Until deletion |
 | Finished-game record (account ids, guest labels, results, move log) | Hand the game from the game server to the `persist` job | Redis `stockex:finished:<gameId>` | Hosting Redis provider | Deleted once saved; at most 7 days |
@@ -69,8 +69,8 @@ Guests provide no email, phone, birth date, location or contacts.
 | Hosting provider (web: Vercel; server/worker: Railway, Render or Fly.io) | Runs the apps, holds logs | Chosen at M3/M7 |
 | Managed Postgres / Redis provider | Stores data | Chosen at M3/M7 |
 | SMTP email provider (whichever `SMTP_HOST` points at; see docs/EMAIL.md) | Sends verification and reset emails | M4 (chosen per deployment) |
-| Sentry | Error tracking | M2 |
-| Cloudflare | DNS, TLS, Turnstile | M4/M7 |
+| Sentry | Error tracking | Not connected yet (M7): add it to the Privacy Policy in the same PR |
+| Cloudflare | Turnstile: sees the IP address and browser details of whoever signs up or asks for a password reset. DNS and TLS from M7 | M4/M7 |
 | Model and embedding provider (chosen by env vars) | LLM bot, headlines, rules assistant, coach | M6, only with `FEATURE_AI=true` |
 
 ## Not collected, by design

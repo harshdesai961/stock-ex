@@ -1,53 +1,26 @@
 import { randomUUID } from 'node:crypto';
 import { json } from 'node:stream/consumers';
 import { expect, test } from '@playwright/test';
-import {
-  acceptPolicy,
-  createDb,
-  createProfile,
-  deleteAccount,
-  isLocalDatabaseUrl,
-  saveFinishedGame,
-  schema,
-  type AccountExport,
-} from '@stock-ex/db';
+import { deleteAccount, saveFinishedGame, type AccountExport } from '@stock-ex/db';
 import { DEFAULT_SETTINGS } from '@stock-ex/engine';
 import { POLICY_VERSION } from '@stock-ex/shared';
-import { loadRootEnv } from '@stock-ex/shared/env';
-import { hashPassword } from 'better-auth/crypto';
+import { addAccount, logIn, openTestDb, type TestDb } from './support';
 
 // "Download my data" for a signed-in person (docs/PERSISTENCE_PLAN.md P12), M4's done-when.
-// The production build sends real email only, so the test can't open a verification link.
-// It adds an already confirmed account to the database, then logs in through the form.
+// It adds a confirmed account and a saved game to the database, then logs in through the form.
+// The journey from sign-up to deletion, emailed links included, is in account-journey.spec.ts.
 // What a shared game may say about the other players is checked in the server's history.int.test.ts.
 
 test.describe('data export', () => {
-  let client: ReturnType<typeof createDb>;
+  let client: TestDb;
   let userId: string;
   let email: string;
   let password: string;
 
   test.beforeEach(async () => {
-    loadRootEnv();
-    const url = process.env.DATABASE_URL ?? '';
-    // This test writes accounts, so it only ever runs against a database on this machine.
-    if (!isLocalDatabaseUrl(url)) throw new Error('DATABASE_URL must be a local database.');
-    client = createDb(url, { max: 1 });
-    userId = randomUUID();
-    email = `${userId}@example.test`;
-    password = randomUUID();
-
+    client = openTestDb();
     const { db } = client;
-    await db.insert(schema.users).values({ id: userId, name: 'Asha', email, emailVerified: true });
-    await db.insert(schema.accounts).values({
-      id: randomUUID(),
-      accountId: userId,
-      providerId: 'credential',
-      userId,
-      password: await hashPassword(password),
-    });
-    await createProfile(db, userId, new Date());
-    await acceptPolicy(db, userId, POLICY_VERSION);
+    ({ userId, email, password } = await addAccount(client, 'Asha'));
     const seat = { botName: null, botLevel: null };
     await saveFinishedGame(
       db,
@@ -93,11 +66,7 @@ test.describe('data export', () => {
   });
 
   test('a signed-in person downloads their own data, three times an hour', async ({ page }) => {
-    await page.goto('/login');
-    const form = page.getByRole('tabpanel', { name: 'Log in' });
-    await form.getByLabel('Email', { exact: true }).fill(email);
-    await form.getByLabel('Password', { exact: true }).fill(password);
-    await form.getByRole('button', { name: 'Log in', exact: true }).click();
+    await logIn(page, email, password);
     // Checking a password is slow on purpose (scrypt), and slower still next to the other tests.
     await expect(page).toHaveURL(/\/account$/, { timeout: 30_000 });
 

@@ -1,7 +1,7 @@
 // Account rights and retention (spec 8 and 12.3, docs/PERSISTENCE_PLAN.md P2, P11 to P13).
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, notExists, sql } from 'drizzle-orm';
 import type { Db } from './client.js';
-import { accounts, rateLimits, sessions, users } from './schema/auth.js';
+import { accounts, rateLimits, sessions, users, verifications } from './schema/auth.js';
 import { gamePlayers, games } from './schema/games.js';
 import { profiles } from './schema/profiles.js';
 import { userStats } from './schema/stats.js';
@@ -38,6 +38,29 @@ export async function deleteAccount(db: Db, userId: string): Promise<{ deletedGa
 export async function deleteGamesWithoutAccounts(db: Db): Promise<number> {
   const deleted = await db.delete(games).where(orphaned()).returning({ id: games.id });
   return deleted.length;
+}
+
+/** Longer than any rate-limit window, so a counter still in use is never dropped. */
+const RATE_LIMIT_KEPT_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The nightly sweep of short-lived rows: sessions and emailed links past their expiry, and
+ * rate-limit counters unused for a day. Nothing else deletes them, and sessions and counters hold
+ * IP addresses, which the Privacy Policy says we don't keep after use. Returns how many went.
+ */
+export async function deleteExpiredRows(db: Db, now = new Date()): Promise<number> {
+  const gone = await Promise.all([
+    db.delete(sessions).where(lt(sessions.expiresAt, now)).returning({ id: sessions.id }),
+    db
+      .delete(verifications)
+      .where(lt(verifications.expiresAt, now))
+      .returning({ id: verifications.id }),
+    db
+      .delete(rateLimits)
+      .where(lt(rateLimits.lastRequest, now.getTime() - RATE_LIMIT_KEPT_MS))
+      .returning({ id: rateLimits.id }),
+  ]);
+  return gone.reduce((sum, rows) => sum + rows.length, 0);
 }
 
 /** Records the person's chosen avatar; the caller has checked it against the fixed set. */

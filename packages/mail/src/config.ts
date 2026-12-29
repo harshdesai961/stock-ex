@@ -22,8 +22,10 @@ export const EMAIL_SETTINGS = {
 export interface SmtpConfig {
   host: string;
   port: number;
-  /** true: TLS from the start (465). false: plain then STARTTLS, which we require (587). */
+  /** true: TLS from the start (465). false: plain then STARTTLS (587). */
   secure: boolean;
+  /** Refuse to send unless STARTTLS succeeds, so logins and links never cross a network in clear. */
+  requireTLS: boolean;
   auth?: { user: string; pass: string };
   from: string;
 }
@@ -39,6 +41,9 @@ export interface MailEnv {
   EMAIL_FROM: string;
 }
 
+/** A mail server on this machine (Mailpit, the end-to-end tests): nothing crosses a network. */
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '::1']);
+
 /** The SMTP settings, or undefined when SMTP_HOST is empty. */
 export function smtpConfig(env: MailEnv): SmtpConfig | undefined {
   if (!env.SMTP_HOST) return undefined;
@@ -46,6 +51,7 @@ export function smtpConfig(env: MailEnv): SmtpConfig | undefined {
     host: env.SMTP_HOST,
     port: env.SMTP_PORT,
     secure: env.SMTP_SECURE,
+    requireTLS: !env.SMTP_SECURE && !LOOPBACK.has(env.SMTP_HOST),
     ...(env.SMTP_USER && env.SMTP_PASSWORD
       ? { auth: { user: env.SMTP_USER, pass: env.SMTP_PASSWORD } }
       : {}),

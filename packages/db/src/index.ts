@@ -5,6 +5,7 @@ export {
   consumeRateLimit,
   hasPassword,
   deleteAccount,
+  deleteExpiredRows,
   deleteGamesWithoutAccounts,
   exportAccount,
   markNoticeSent,
